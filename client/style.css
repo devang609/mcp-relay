@@ -867,6 +867,41 @@ code, pre, .mono {
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
 }
 
+/* Sandbox editor */
+.sandbox-editor {
+  flex: 1;
+  resize: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 12px;
+  background: var(--code-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+  tab-size: 2;
+}
+
+.sandbox-editor:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.08), 0 0 16px rgba(59, 130, 246, 0.04);
+}
+
+/* Tool catalog items in MCP tab */
+.tool-catalog-item {
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.tool-catalog-item:hover {
+  border-color: var(--border-hover) !important;
+}
+
+.tool-catalog-item.selected {
+  border-color: var(--accent) !important;
+  background: var(--accent-bg) !important;
+}
+
 /* Selection */
 ::selection {
   background: rgba(59, 130, 246, 0.25);

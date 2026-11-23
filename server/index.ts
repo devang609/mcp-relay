@@ -62,6 +62,14 @@ app.get('/api/catalog/all-schemas', async (_request, reply) => {
   return reply.send(schemas);
 });
 
+app.get('/api/catalog/schema/:toolName', async (request, reply) => {
+  const { toolName } = request.params as { toolName: string };
+  const schemas = getAllSchemas();
+  const schema = schemas.find(s => s.name === toolName);
+  if (!schema) return reply.status(404).send({ error: 'Tool not found' });
+  return reply.send(schema);
+});
+
 // Health check
 app.get('/api/health', async () => {
   return { status: 'ok', timestamp: Date.now() };

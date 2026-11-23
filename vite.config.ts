@@ -14,4 +14,12 @@ export default defineConfig({
       '/relay': 'http://localhost:3000',
     },
   },
+  optimizeDeps: {
+    exclude: [
+      'quickjs-emscripten',
+      'quickjs-emscripten-core',
+      '@jitl/quickjs-wasmfile-release-sync',
+      '@jitl/quickjs-wasmfile-release-asyncify',
+    ],
+  },
 });

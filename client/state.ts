@@ -1,0 +1,117 @@
+import type { ServerConfig } from '../shared/types.js';
+import type { ModelLoadProgress } from './model/webllm-engine.js';
+
+export interface ToolCallRecord {
+  name: string;
+  args: Record<string, unknown>;
+  result: string;
+  latencyMs: number;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  toolCalls?: ToolCallRecord[];
+  tokensIn?: number;
+  tokensOut?: number;
+  rounds?: number;
+  latencyMs?: number;
+  model?: string;
+}
+
+export interface AppState {
+  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard';
+  gpuCaps: import('./model/webgpu-detect.js').GPUCapabilities | null;
+  modelStatus: 'idle' | 'loading' | 'ready' | 'error';
+  modelProgress: ModelLoadProgress | null;
+  selectedModel: string;
+  servers: ServerConfig[];
+  messages: ChatMessage[];
+  isProcessing: boolean;
+  cloudMode: boolean;
+  cloudProvider: string;
+  totalQueries: number;
+  totalToolCalls: number;
+  totalTokens: number;
+  abortController: AbortController | null;
+  relayToolCalls: number;
+  // MCP tab state
+  mcpSelectedTool: string | null;
+  mcpToolSearch: string;
+  mcpTestResult: string | null;
+  mcpTestLoading: boolean;
+  // Sandbox tab state
+  sandboxCode: string;
+  sandboxOutput: string[];
+  sandboxResult: unknown | null;
+  sandboxRunning: boolean;
+  sandboxPrompt: string;
+  sandboxGenerating: boolean;
+  sandboxFiles: Array<{ name: string; content: string; type: string }>;
+}
+
+export const DEFAULT_SERVERS: ServerConfig[] = [
+  { url: 'https://mcp.deepwiki.com/mcp', name: 'DeepWiki', enabled: true },
+  { url: 'https://mcp.context7.com/mcp', name: 'Context7', enabled: true },
+  { url: 'https://mcp.firecrawl.dev/mcp', name: 'Firecrawl', enabled: true },
+];
+
+export const state: AppState = {
+  view: 'mcp',
+  gpuCaps: null,
+  modelStatus: 'idle',
+  modelProgress: null,
+  selectedModel: '',
+  servers: [],
+  messages: [],
+  isProcessing: false,
+  cloudMode: false,
+  cloudProvider: 'groq',
+  totalQueries: 0,
+  totalToolCalls: 0,
+  totalTokens: 0,
+  abortController: null,
+  relayToolCalls: 0,
+  mcpSelectedTool: null,
+  mcpToolSearch: '',
+  mcpTestResult: null,
+  mcpTestLoading: false,
+  sandboxCode: `// Write JS that calls MCP tools via the facade
+const results = tools.search("search");
+console.log("Found", results.length, "tools");
+
+if (results.length > 0) {
+  const tool = results[0];
+  console.log("Calling", tool.name);
+  const output = tools.call(tool.name, {});
+  result(output);
+}`,
+  sandboxOutput: [],
+  sandboxResult: null,
+  sandboxRunning: false,
+  sandboxPrompt: '',
+  sandboxGenerating: false,
+  sandboxFiles: [],
+};
+
+export let renderApp: () => void = () => {};
+export function setRenderer(fn: () => void) {
+  renderApp = fn;
+}
+
+export function escapeHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+export function formatNumber(n: number): string {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 1_000) return (n / 1_000).toFixed(1) + 'k';
+  return String(n);
+}
+
+export function formatVRAM(mb: number): string {
+  if (mb >= 1024) return (mb / 1024).toFixed(1) + 'GB';
+  return mb + 'MB';
+}

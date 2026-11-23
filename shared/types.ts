@@ -51,6 +51,7 @@ export interface SandboxResult {
   success: boolean;
   value?: unknown;
   error?: string;
+  emittedFiles?: Array<{ name: string; content: string; type: string }>;
   metrics: {
     executionMs: number;
     toolCalls: number;
