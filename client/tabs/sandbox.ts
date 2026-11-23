@@ -168,12 +168,28 @@ console.log("Report created with", all.length, "tools");`,
 };
 
 async function generateCode(prompt: string) {
-  state.sandboxGenerating = true;
   state.sandboxCode = '';
   state.sandboxOutput = [];
   state.sandboxResult = null;
   state.sandboxFiles = [];
-  renderApp();
+  state.sandboxGenerating = true;
+  // Render once to show "Generating..." state, then block re-renders during streaming
+  const app = document.getElementById('app');
+  if (app) {
+    // Force one render before the guard kicks in
+    state.sandboxGenerating = false;
+    renderApp();
+    state.sandboxGenerating = true;
+    // Update UI elements to reflect generating state
+    const genBtn = document.getElementById('sandbox-generate-btn') as HTMLButtonElement;
+    const runBtn = document.getElementById('sandbox-run-btn') as HTMLButtonElement;
+    const editor = document.getElementById('sandbox-editor') as HTMLTextAreaElement;
+    const tplBtn = document.getElementById('sandbox-template-btn') as HTMLButtonElement;
+    if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Generating...'; }
+    if (runBtn) runBtn.disabled = true;
+    if (tplBtn) tplBtn.disabled = true;
+    if (editor) { editor.value = ''; editor.readOnly = true; }
+  }
 
   try {
     let toolNames: string[] = [];

@@ -96,7 +96,11 @@ if (results.length > 0) {
 
 export let renderApp: () => void = () => {};
 export function setRenderer(fn: () => void) {
-  renderApp = fn;
+  renderApp = () => {
+    // Skip full re-renders while streaming code into the editor
+    if (state.sandboxGenerating) return;
+    fn();
+  };
 }
 
 export function escapeHtml(str: string): string {
