@@ -35,13 +35,82 @@ export function renderLLM(): string {
   `;
 }
 
+function markdownToHtml(raw: string): string {
+  const lines = raw.split('\n');
+  const out: string[] = [];
+  let inCode = false;
+  let codeLang = '';
+  let codeLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fenceMatch = line.match(/^```(\w*)$/);
+
+    if (fenceMatch && !inCode) {
+      inCode = true;
+      codeLang = fenceMatch[1];
+      codeLines = [];
+      continue;
+    }
+    if (inCode && line.trim() === '```') {
+      out.push(`<pre class="message-code"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+      inCode = false;
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+
+    let escaped = escapeHtml(line);
+
+    // Headings
+    const headingMatch = escaped.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const sizes = ['', '1.3em', '1.15em', '1em', '0.95em'];
+      out.push(`<div style="font-weight:600;font-size:${sizes[level]};margin:8px 0 4px;">${headingMatch[2]}</div>`);
+      continue;
+    }
+
+    // Inline formatting
+    escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    escaped = escaped.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    escaped = escaped.replace(/`([^`]+)`/g, '<code style="background:var(--bg-tertiary);padding:1px 4px;border-radius:var(--radius);font-size:12px;">$1</code>');
+    // Links: [text](url)
+    escaped = escaped.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent);">$1</a>');
+    // Unordered list items
+    if (/^[-*]\s+/.test(escaped)) {
+      escaped = escaped.replace(/^[-*]\s+/, '');
+      out.push(`<div style="padding-left:16px;">• ${escaped}</div>`);
+      continue;
+    }
+    // Numbered list items
+    const olMatch = escaped.match(/^(\d+)\.\s+(.+)$/);
+    if (olMatch) {
+      out.push(`<div style="padding-left:16px;">${olMatch[1]}. ${olMatch[2]}</div>`);
+      continue;
+    }
+
+    // Empty lines become spacing
+    if (escaped.trim() === '') {
+      out.push('<div style="height:8px;"></div>');
+    } else {
+      out.push(`<div>${escaped}</div>`);
+    }
+  }
+
+  // Close unclosed code fence
+  if (inCode && codeLines.length > 0) {
+    out.push(`<pre class="message-code"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+  }
+
+  return out.join('');
+}
+
 function renderMessage(msg: import('../state.js').ChatMessage): string {
   const isUser = msg.role === 'user';
-  let content = escapeHtml(msg.content);
-
-  content = content.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre class="message-code"><code>$2</code></pre>');
-  content = content.replace(/`([^`]+)`/g, '<code style="background:var(--bg-tertiary);padding:1px 4px;border-radius:3px;font-size:12px;">$1</code>');
-  content = content.replace(/\n/g, '<br>');
+  const content = isUser ? escapeHtml(msg.content).replace(/\n/g, '<br>') : markdownToHtml(msg.content);
 
   let metaHtml = '';
   if (msg.latencyMs !== undefined) {
