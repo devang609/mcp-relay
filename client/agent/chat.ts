@@ -26,7 +26,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResponse> {
   }
 
   const messages: ChatMessage[] = [
-    { role: 'system', content: 'You are a helpful assistant. Answer the user\'s question clearly and concisely.' },
+    { role: 'system', content: 'You are a helpful coding assistant. When asked to write code, respond with clean, well-formatted code using markdown code blocks (```language). Explain briefly what the code does. Do NOT output raw JSON objects or tool calls.' },
     { role: 'user', content: query },
   ];
 
@@ -34,9 +34,9 @@ export async function chat(opts: ChatOptions): Promise<ChatResponse> {
 
   if (isModelLoaded()) {
     if (onToken) {
-      result = await generateCompletionStream(messages, onToken, { temperature: 0.2, maxTokens: 1024 });
+      result = await generateCompletionStream(messages, onToken, { temperature: 0.3, maxTokens: 1024, frequencyPenalty: 0.5 });
     } else {
-      result = await generateCompletion(messages, { temperature: 0.2, maxTokens: 1024 });
+      result = await generateCompletion(messages, { temperature: 0.3, maxTokens: 1024, frequencyPenalty: 0.5 });
     }
   } else {
     const cloudKey = await getConfig('cloudApiKey') as string | undefined;

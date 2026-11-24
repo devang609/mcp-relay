@@ -117,6 +117,7 @@ export async function generateCompletion(
     maxTokens?: number;
     temperature?: number;
     tools?: ToolDef[];
+    frequencyPenalty?: number;
   },
 ): Promise<CompletionResult> {
   if (!engine) {
@@ -127,6 +128,7 @@ export async function generateCompletion(
     messages,
     max_tokens: options?.maxTokens || 1024,
     temperature: options?.temperature ?? 0.2,
+    frequency_penalty: options?.frequencyPenalty ?? 0,
     stream: false,
   };
 
@@ -151,6 +153,7 @@ export async function generateCompletionStream(
   options?: {
     maxTokens?: number;
     temperature?: number;
+    frequencyPenalty?: number;
   },
 ): Promise<CompletionResult> {
   if (!engine) {
@@ -161,6 +164,7 @@ export async function generateCompletionStream(
     messages,
     max_tokens: options?.maxTokens || 1024,
     temperature: options?.temperature ?? 0.2,
+    frequency_penalty: options?.frequencyPenalty ?? 0,
     stream: true,
   });
 

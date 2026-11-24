@@ -139,7 +139,7 @@ const KNOWN_GPUS: Array<{ pattern: RegExp; vramMB: number }> = [
   { pattern: /M1/i, vramMB: 8192 },
 ];
 
-function estimateVRAMFromGPU(description: string, maxBufferMB: number, maxStorageMB: number): number {
+function estimateVRAMFromGPU(description: string, vendor: string, maxBufferMB: number, maxStorageMB: number): number {
   // First try matching known GPUs by description
   for (const gpu of KNOWN_GPUS) {
     if (gpu.pattern.test(description)) {
@@ -147,18 +147,25 @@ function estimateVRAMFromGPU(description: string, maxBufferMB: number, maxStorag
     }
   }
 
-  // Fallback: WebGPU maxBufferSize is often 256MB even on 4GB+ cards.
-  // Use it as a floor, but if it's suspiciously low, estimate higher.
+  // Fallback heuristic: WebGPU maxBufferSize is capped by the browser
+  // (often 256MB–4GB) regardless of actual VRAM. Use vendor as a signal.
   const reported = Math.max(maxBufferMB, maxStorageMB);
+  const v = (vendor + ' ' + description).toLowerCase();
+  const isDiscrete = /nvidia|amd|radeon|geforce|rtx|gtx|arc\s*a/i.test(v);
 
-  // If maxBufferSize is 256MB (the common cap), assume at least 2GB
-  // since no dGPU with WebGPU support has less than 2GB
-  if (reported <= 256 && reported > 0) {
-    return 2048;
+  if (isDiscrete) {
+    // Discrete GPUs have at least 4GB; buffer limit of 2GB+ hints at 8GB+
+    if (reported >= 2048) return Math.max(reported * 4, 8192);
+    if (reported >= 1024) return 6144;
+    return 4096;
   }
 
-  // Otherwise trust the larger of the two values
-  return reported;
+  // Integrated / unknown: be more conservative but still reasonable
+  if (reported >= 2048) return reported * 2;
+  if (reported >= 256) return 4096;
+  if (reported > 0) return 2048;
+
+  return 2048;
 }
 
 export async function detectWebGPU(): Promise<GPUCapabilities> {
@@ -204,7 +211,7 @@ export async function detectWebGPU(): Promise<GPUCapabilities> {
     const descParts = [info.vendor, info.architecture, info.device, info.description].filter(Boolean);
     const fullDescription = descParts.join(' ') || 'Unknown GPU';
 
-    const estimatedVRAM = estimateVRAMFromGPU(fullDescription, maxBufferMB, maxStorageMB);
+    const estimatedVRAM = estimateVRAMFromGPU(fullDescription, info.vendor || '', maxBufferMB, maxStorageMB);
 
     const models = MODEL_TIERS.map(m => ({
       ...m,
