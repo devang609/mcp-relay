@@ -44,15 +44,18 @@ function markdownToHtml(raw: string): string {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const fenceMatch = line.match(/^```(\w*)$/);
 
-    if (fenceMatch && !inCode) {
+    // Code fence: ```, ~~~, <code>, <Code>, ```lang, ``` lang, etc.
+    const fenceOpen = line.match(/^(?:`{3,}|~{3,})\s*(\w*)\s*$/) || line.match(/^<[Cc]ode>\s*$/);
+    const fenceClose = /^(?:`{3,}|~{3,})\s*$/.test(line.trim()) || /^<\/[Cc]ode>\s*$/.test(line.trim());
+
+    if (fenceOpen && !inCode) {
       inCode = true;
-      codeLang = fenceMatch[1];
+      codeLang = fenceOpen[1] || '';
       codeLines = [];
       continue;
     }
-    if (inCode && line.trim() === '```') {
+    if (inCode && fenceClose) {
       out.push(`<pre class="message-code"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
       inCode = false;
       continue;
