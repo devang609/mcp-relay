@@ -57,12 +57,22 @@ function updateRelayStats() {
 
 export function startRelayPolling() {
   relaySessionId = 'mcprelay';
-  registerRelayServers();
+
+  // Probe once — if the server API is unreachable (static deploy), skip polling entirely
+  fetch('/api/catalog/all-schemas', { method: 'HEAD' }).then(r => {
+    if (!r.ok) return;
+    registerRelayServers();
+    startPollingLoop();
+  }).catch(() => {});
+}
+
+function startPollingLoop() {
   relayInterval = setInterval(async () => {
     if (!relaySessionId) return;
 
     try {
       const response = await fetch(`/relay/poll/${relaySessionId}`);
+      if (!response.ok) return;
       const data = await response.json() as { job: { id: string; method: string; params: { name: string; arguments?: Record<string, unknown> } } | null };
 
       if (data.job) {
