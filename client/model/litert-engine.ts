@@ -11,20 +11,13 @@ let FilesetResolver: any = null;
 let instance: any = null;
 let loadedModelUrl: string | null = null;
 
-/** Resolve the MediaPipe WASM fileset once */
+/** Resolve the MediaPipe WASM fileset once (loaded from CDN, not bundled) */
 async function ensureFileset(): Promise<any> {
   if (!FilesetResolver) {
-    try {
-      // @ts-ignore — no types shipped for @mediapipe/tasks-genai
-      const mp = await import('@mediapipe/tasks-genai');
-      FilesetResolver = mp.FilesetResolver;
-      LlmInference = mp.LlmInference;
-    } catch {
-      // @ts-ignore — CDN URL, no types
-      const mp = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-genai@0.10.24/genai_bundle.mjs');
-      FilesetResolver = mp.FilesetResolver;
-      LlmInference = mp.LlmInference;
-    }
+    // @ts-ignore — CDN module, no types
+    const mp = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-genai@0.10.24/genai_bundle.mjs');
+    FilesetResolver = mp.FilesetResolver;
+    LlmInference = mp.LlmInference;
   }
   return FilesetResolver;
 }
