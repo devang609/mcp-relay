@@ -1,6 +1,6 @@
 import './style.css';
 import { state, setRenderer, renderApp, escapeHtml, DEFAULT_SERVERS } from './state.js';
-import { detectWebGPU, checkBrowserCompat, lookupHFModel } from './model/webgpu-detect.js';
+import { detectWebGPU, checkBrowserCompat } from './model/webgpu-detect.js';
 import { loadModel, unloadModel, isModelLoaded } from './model/webllm-engine.js';
 import { CLOUD_PROVIDERS } from './model/cloud-provider.js';
 import { getConfig, setConfig, getServers, saveServer, exportConfig, importConfig } from './store/index.js';
@@ -179,44 +179,6 @@ function attachModelEvents() {
     render();
   });
 
-  // Load custom HuggingFace model
-  document.getElementById('btn-load-hf-model')?.addEventListener('click', async () => {
-    const input = document.getElementById('hf-model-input') as HTMLInputElement;
-    if (!input?.value.trim()) return;
-
-    const statusEl = document.querySelector('.hf-status') as HTMLElement;
-    if (statusEl) statusEl.textContent = 'Looking up model...';
-
-    const info = await lookupHFModel(input.value.trim());
-    if (!info) {
-      if (statusEl) statusEl.textContent = 'Model not found in WebLLM catalog.';
-      return;
-    }
-
-    if (!info.isPrebuilt) {
-      if (statusEl) statusEl.textContent = `"${info.modelId}" not in prebuilt catalog.`;
-      return;
-    }
-
-    state.selectedModel = info.modelId;
-    state.modelStatus = 'loading';
-    render();
-
-    try {
-      await loadModel(info.modelId, (progress) => {
-        state.modelProgress = progress;
-        const span = document.querySelector('.model-status span');
-        if (span) span.textContent = progress.text;
-        const fill = document.querySelector('.progress-fill') as HTMLElement;
-        if (fill) fill.style.width = `${progress.progress}%`;
-      });
-      state.modelStatus = 'ready';
-    } catch (err) {
-      state.modelStatus = 'error';
-      console.error('HF model load failed:', err);
-    }
-    render();
-  });
 
   // Cloud key
   document.getElementById('btn-use-cloud')?.addEventListener('click', async () => {

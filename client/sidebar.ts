@@ -52,7 +52,7 @@ export function renderModelCard(): string {
       <div style="margin-top:8px;">
         ${renderGPUInfo()}
         <div style="font-size:12px; color:var(--text-muted); margin:6px 0 4px;">
-          Auto-loading <strong style="color:var(--text);">${modelLabel}</strong> (~${models.find(m => m.id === state.selectedModel)?.downloadMB || '?'}MB) from HuggingFace...
+          Auto-loading <strong style="color:var(--text);">${modelLabel}</strong> (~${models.find(m => m.id === state.selectedModel)?.downloadMB || '?'}MB)...
         </div>
         <div class="progress-bar">
           <div class="progress-fill" style="width: ${state.modelProgress.progress}%"></div>
@@ -106,7 +106,7 @@ export function renderModelCard(): string {
           <button class="btn" id="btn-use-cloud" style="font-size:12px;">Update Cloud Key</button>
           ${state.gpuCaps?.supported ? `
             <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:4px;">
-              <button class="btn" id="btn-switch-local" style="font-size:12px;">Switch to Local Model (WebGPU)</button>
+              <button class="btn" id="btn-switch-local" style="font-size:12px;">Switch to Local Model (LiteRT-LM)</button>
             </div>
           ` : ''}
         </div>
@@ -124,9 +124,6 @@ export function renderModelCard(): string {
                 </select>
                 <button class="btn" id="btn-load-model" style="font-size:12px;">Load Different Model</button>
               ` : ''}
-              <input class="input-field" id="hf-model-input" placeholder="Paste HF model ID..." style="font-size:12px;" />
-              <button class="btn" id="btn-load-hf-model" style="font-size:12px;">Load from HuggingFace</button>
-              <div class="hf-status" style="font-size:11px; color:var(--text-muted);"></div>
               <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:8px;">
                 <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px;">or switch to a cloud API</div>
                 <select class="input-field" id="cloud-provider-select" style="margin-bottom:4px; font-size:12px;">
@@ -177,7 +174,7 @@ export function renderModelCard(): string {
           ` : ''}
 
           ${state.gpuCaps?.supported && fittingModels.length > 0 ? `
-            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:2px;">Qwen 2.5 Coder</div>
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:2px;">Gemma 4 (LiteRT-LM)</div>
             <div style="display:flex; flex-direction:column; gap:4px;">
               ${models.map(m => `
                 <div class="model-catalog-item" style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:var(--radius); background:var(--bg-tertiary); border:1px solid var(--border); font-size:12px; opacity:${m.fits ? '1' : '0.35'};">

@@ -29,36 +29,20 @@ export interface ModelTier {
 
 const MODEL_TIERS: ModelTier[] = [
   {
-    id: 'Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC',
-    label: 'Qwen 2.5 Coder 0.5B',
-    vramMB: 945,
-    downloadMB: 400,
+    id: 'gemma-4-e2b-it-int4',
+    label: 'Gemma 4 E2B (2B eff.)',
+    vramMB: 2000,
+    downloadMB: 1200,
     fits: false,
-    codeCapable: true,
+    codeCapable: false,
   },
   {
-    id: 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',
-    label: 'Qwen 2.5 Coder 1.5B',
-    vramMB: 1630,
-    downloadMB: 850,
+    id: 'gemma-4-e4b-it-int4',
+    label: 'Gemma 4 E4B (4B eff.)',
+    vramMB: 3800,
+    downloadMB: 2400,
     fits: false,
-    codeCapable: true,
-  },
-  {
-    id: 'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC',
-    label: 'Qwen 2.5 Coder 3B',
-    vramMB: 2505,
-    downloadMB: 1600,
-    fits: false,
-    codeCapable: true,
-  },
-  {
-    id: 'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC',
-    label: 'Qwen 2.5 Coder 7B',
-    vramMB: 5107,
-    downloadMB: 4000,
-    fits: false,
-    codeCapable: true,
+    codeCapable: false,
   },
 ];
 
@@ -218,10 +202,8 @@ export async function detectWebGPU(): Promise<GPUCapabilities> {
       fits: estimatedVRAM >= m.vramMB,
     }));
 
-    const codeCapableFit = models.filter(m => m.fits && m.codeCapable);
     const anyFit = models.filter(m => m.fits);
-    // Pick the largest code-capable model that fits for best demo quality
-    const recommended = (codeCapableFit[codeCapableFit.length - 1] || anyFit[anyFit.length - 1])?.id || '';
+    const recommended = (anyFit[anyFit.length - 1])?.id || '';
 
     return {
       supported: true,
@@ -250,72 +232,6 @@ export async function detectWebGPU(): Promise<GPUCapabilities> {
       allModels: MODEL_TIERS,
     };
   }
-}
-
-export interface HFModelInfo {
-  modelId: string;
-  vramMB: number;
-  isPrebuilt: boolean;
-}
-
-export async function lookupHFModel(modelIdOrUrl: string): Promise<HFModelInfo | null> {
-  // Normalize: strip HF URL prefix if pasted
-  let modelId = modelIdOrUrl.trim();
-  modelId = modelId.replace(/^https?:\/\/huggingface\.co\//, '');
-  modelId = modelId.replace(/\/$/, '');
-
-  // Check if it's in the WebLLM prebuilt catalog
-  try {
-    const { prebuiltAppConfig } = await import('@mlc-ai/web-llm');
-    if (prebuiltAppConfig?.model_list) {
-      const match = prebuiltAppConfig.model_list.find(
-        (m: any) => m.model_id === modelId || m.model_id.toLowerCase() === modelId.toLowerCase()
-      );
-      if (match) {
-        return {
-          modelId: match.model_id,
-          vramMB: match.vram_required_MB || 0,
-          isPrebuilt: true,
-        };
-      }
-
-      // Fuzzy match: user may paste a HF repo name without the -MLC suffix
-      const fuzzy = prebuiltAppConfig.model_list.find(
-        (m: any) => m.model_id.toLowerCase().startsWith(modelId.toLowerCase())
-      );
-      if (fuzzy) {
-        return {
-          modelId: fuzzy.model_id,
-          vramMB: fuzzy.vram_required_MB || 0,
-          isPrebuilt: true,
-        };
-      }
-    }
-  } catch {
-    // WebLLM not loaded yet
-  }
-
-  // Not in prebuilt catalog — still might be a valid MLC model on HF
-  return {
-    modelId,
-    vramMB: 0, // unknown
-    isPrebuilt: false,
-  };
-}
-
-export async function listAllPrebuiltModels(): Promise<Array<{ id: string; vramMB: number }>> {
-  try {
-    const { prebuiltAppConfig } = await import('@mlc-ai/web-llm');
-    if (prebuiltAppConfig?.model_list) {
-      return prebuiltAppConfig.model_list
-        .filter((m: any) => m.vram_required_MB)
-        .sort((a: any, b: any) => a.vram_required_MB - b.vram_required_MB)
-        .map((m: any) => ({ id: m.model_id, vramMB: m.vram_required_MB }));
-    }
-  } catch {
-    // not loaded
-  }
-  return [];
 }
 
 export function checkBrowserCompat(): { webgpu: boolean; indexedDB: boolean; cacheStorage: boolean; privateMode: boolean } {
