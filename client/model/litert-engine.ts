@@ -12,7 +12,7 @@ let loadedModelId: string | null = null;
 async function ensureSDK(): Promise<void> {
   if (!Engine) {
     // @ts-ignore — CDN module, no types
-    const mod = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@litert-lm/core@0.1.3/+esm');
+    const mod = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@litert-lm/core@0.20.0/+esm');
     Engine = mod.Engine;
   }
 }

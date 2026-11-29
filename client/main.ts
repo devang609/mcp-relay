@@ -4,7 +4,7 @@ import { detectWebGPU, checkBrowserCompat } from './model/webgpu-detect.js';
 import { loadModel, unloadModel, isModelLoaded } from './model/webllm-engine.js';
 import { CLOUD_PROVIDERS } from './model/cloud-provider.js';
 import { getConfig, setConfig, getServers, saveServer, exportConfig, importConfig } from './store/index.js';
-import { refreshToolServerCache, startRelayPolling, registerRelayServers } from './poller.js';
+import { probeServer, serverAvailable, refreshToolServerCache, startRelayPolling, registerRelayServers } from './poller.js';
 import { renderModelCard, renderStatsCard, renderServersCard, renderRelayCard } from './sidebar.js';
 import { renderLLM, attachLLMEvents } from './tabs/llm.js';
 import { renderMCP, attachMCPEvents } from './tabs/mcp.js';
@@ -266,18 +266,23 @@ async function init() {
     state.selectedModel = state.gpuCaps.recommendedModel;
   }
 
+  // Probe backend once — everything else checks serverAvailable before calling /api/
+  await probeServer();
+
   state.servers = await getServers();
   if (state.servers.length === 0) {
     for (const s of DEFAULT_SERVERS) {
       state.servers.push(s);
       await saveServer(s);
     }
-    for (const s of DEFAULT_SERVERS) {
-      fetch('/api/catalog/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serverUrl: s.url }),
-      }).catch(() => {});
+    if (serverAvailable) {
+      for (const s of DEFAULT_SERVERS) {
+        fetch('/api/catalog/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serverUrl: s.url }),
+        }).catch(() => {});
+      }
     }
   }
 

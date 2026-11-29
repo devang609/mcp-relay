@@ -4,7 +4,25 @@ let relaySessionId: string | null = null;
 let relayInterval: ReturnType<typeof setInterval> | null = null;
 export const toolServerCache = new Map<string, Set<string>>();
 
+/** Whether the backend API server is reachable (false on static deploys) */
+export let serverAvailable = false;
+let serverProbed = false;
+
+/** Probe the server once; resolves when the probe finishes */
+export async function probeServer(): Promise<boolean> {
+  if (serverProbed) return serverAvailable;
+  serverProbed = true;
+  try {
+    const res = await fetch('/api/catalog/all-schemas', { method: 'HEAD' });
+    serverAvailable = res.ok;
+  } catch {
+    serverAvailable = false;
+  }
+  return serverAvailable;
+}
+
 export async function refreshToolServerCache() {
+  if (!serverAvailable) return;
   try {
     const res = await fetch('/api/catalog/all-schemas');
     if (!res.ok) return;
@@ -19,7 +37,7 @@ export async function refreshToolServerCache() {
 }
 
 export async function registerRelayServers() {
-  if (!relaySessionId) return;
+  if (!relaySessionId || !serverAvailable) return;
   const serverUrls = state.servers.filter(s => s.enabled).map(s => s.url);
   try {
     await fetch(`/relay/register/${relaySessionId}`, {
@@ -57,16 +75,9 @@ function updateRelayStats() {
 
 export function startRelayPolling() {
   relaySessionId = 'mcprelay';
+  if (!serverAvailable) return;
+  registerRelayServers();
 
-  // Probe once — if the server API is unreachable (static deploy), skip polling entirely
-  fetch('/api/catalog/all-schemas', { method: 'HEAD' }).then(r => {
-    if (!r.ok) return;
-    registerRelayServers();
-    startPollingLoop();
-  }).catch(() => {});
-}
-
-function startPollingLoop() {
   relayInterval = setInterval(async () => {
     if (!relaySessionId) return;
 

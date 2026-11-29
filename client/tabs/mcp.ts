@@ -1,6 +1,6 @@
 import { state, escapeHtml, renderApp } from '../state.js';
 import { connectServer as apiConnect, getAllSchemas, callTool } from '../mcp-api.js';
-import { refreshToolServerCache, registerRelayServers, findServerForTool, findApiKeyForTool } from '../poller.js';
+import { serverAvailable, refreshToolServerCache, registerRelayServers, findServerForTool, findApiKeyForTool } from '../poller.js';
 import { saveServer, removeServer } from '../store/index.js';
 import type { ToolSchema } from '../../shared/types.js';
 
@@ -8,6 +8,7 @@ let cachedSchemas: ToolSchema[] = [];
 let schemasLoaded = false;
 
 async function loadSchemas() {
+  if (!serverAvailable) { schemasLoaded = true; return; }
   cachedSchemas = await getAllSchemas();
   schemasLoaded = true;
 }
