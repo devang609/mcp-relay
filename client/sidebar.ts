@@ -46,7 +46,8 @@ export function renderModelCard(): string {
   ).join('');
 
   let progressHtml = '';
-  if (state.modelStatus === 'loading' && state.modelProgress) {
+  if (state.modelStatus === 'loading') {
+    const progress = state.modelProgress || { progress: 0, text: 'Starting download...' };
     const modelLabel = models.find(m => m.id === state.selectedModel)?.label || state.selectedModel;
     progressHtml = `
       <div style="margin-top:8px;">
@@ -55,7 +56,7 @@ export function renderModelCard(): string {
           Auto-loading <strong style="color:var(--text);">${modelLabel}</strong> (~${models.find(m => m.id === state.selectedModel)?.downloadMB || '?'}MB)...
         </div>
         <div class="progress-bar">
-          <div class="progress-fill" style="width: ${state.modelProgress.progress}%"></div>
+          <div class="progress-fill" style="width: ${progress.progress}%"></div>
         </div>
       </div>
     `;

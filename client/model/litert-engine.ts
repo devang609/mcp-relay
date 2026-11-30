@@ -33,7 +33,7 @@ export const LITERT_MODELS: Record<string, LiteRTModelConfig> = {
     weightsUrl: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm',
     maxTokens: 1024,
     contextWindow: 8192,
-    expectedBytes: 1_200_000_000,
+    expectedBytes: 2_400_000_000,
   },
   'gemma-4-e4b-it-int4': {
     hfRepo: 'hf://litert-community/gemma-4-E4B-it-litert-lm',

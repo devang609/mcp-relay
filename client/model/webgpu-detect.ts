@@ -32,7 +32,7 @@ const MODEL_TIERS: ModelTier[] = [
     id: 'gemma-4-e2b-it-int4',
     label: 'Gemma 4 E2B (2B eff.)',
     vramMB: 2000,
-    downloadMB: 1200,
+    downloadMB: 2300,
     fits: false,
     codeCapable: false,
   },
