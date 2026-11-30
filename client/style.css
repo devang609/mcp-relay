@@ -445,6 +445,8 @@ code, pre, .mono {
   border-radius: var(--radius);
   background: var(--bg-tertiary);
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
   color: var(--text-secondary);
 }
 

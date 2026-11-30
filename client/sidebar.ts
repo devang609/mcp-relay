@@ -57,9 +57,6 @@ export function renderModelCard(): string {
         <div class="progress-bar">
           <div class="progress-fill" style="width: ${state.modelProgress.progress}%"></div>
         </div>
-        <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
-          ${state.modelProgress.text}
-        </div>
       </div>
     `;
   }
