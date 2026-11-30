@@ -19,20 +19,28 @@ async function ensureSDK(): Promise<void> {
 
 export interface LiteRTModelConfig {
   hfRepo: string;
+  /** Direct URL to the .litertlm weights file for progress-tracked download */
+  weightsUrl: string;
   maxTokens: number;
   contextWindow: number;
+  /** Expected download size in bytes (for progress display) */
+  expectedBytes: number;
 }
 
 export const LITERT_MODELS: Record<string, LiteRTModelConfig> = {
   'gemma-4-e2b-it-int4': {
     hfRepo: 'hf://litert-community/gemma-4-E2B-it-litert-lm',
+    weightsUrl: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm',
     maxTokens: 1024,
     contextWindow: 8192,
+    expectedBytes: 1_200_000_000,
   },
   'gemma-4-e4b-it-int4': {
     hfRepo: 'hf://litert-community/gemma-4-E4B-it-litert-lm',
+    weightsUrl: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm',
     maxTokens: 1024,
     contextWindow: 8192,
+    expectedBytes: 2_400_000_000,
   },
 };
 
@@ -56,20 +64,59 @@ export async function loadLiteRTModel(
     loadedModelId = null;
   }
 
-  onProgress({ stage: 'downloading', progress: 5, text: 'Loading LiteRT-LM runtime...' });
+  onProgress({ stage: 'downloading', progress: 3, text: 'Loading LiteRT-LM runtime...' });
   await ensureSDK();
 
-  onProgress({ stage: 'downloading', progress: 15, text: 'Downloading model weights (this may take a while)...' });
+  // Download weights with progress tracking
+  onProgress({ stage: 'downloading', progress: 5, text: 'Connecting to model server...' });
+  const startTime = performance.now();
+  const resp = await fetch(config.weightsUrl);
+  if (!resp.ok) throw new Error(`Model download failed: ${resp.status}`);
 
+  const totalBytes = parseInt(resp.headers.get('content-length') || '0', 10) || config.expectedBytes;
+  const reader = resp.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let loadedBytes = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loadedBytes += value.byteLength;
+
+    const elapsed = (performance.now() - startTime) / 1000;
+    const pct = totalBytes > 0 ? Math.min((loadedBytes / totalBytes) * 80, 80) : 0;
+    const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
+    const totalMB = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(0) : '?';
+    const speed = elapsed > 0 ? (loadedBytes / (1024 * 1024) / elapsed).toFixed(1) : '0';
+    const eta = totalBytes > 0 && elapsed > 0
+      ? Math.round((totalBytes - loadedBytes) / (loadedBytes / elapsed))
+      : 0;
+    const etaStr = eta > 60 ? `${Math.floor(eta / 60)}m ${eta % 60}s` : `${eta}s`;
+
+    onProgress({
+      stage: 'downloading',
+      progress: 5 + Math.round(pct),
+      text: `${loadedMB} / ${totalMB} MB · ${speed} MB/s · ${etaStr} remaining`,
+      bytesLoaded: loadedBytes,
+      bytesTotal: totalBytes,
+    });
+  }
+
+  const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+  const totalMB = (loadedBytes / (1024 * 1024)).toFixed(0);
+  onProgress({ stage: 'compiling', progress: 87, text: `Downloaded ${totalMB} MB in ${elapsed}s — initializing engine...` });
+
+  const blob = new Blob(chunks);
   engine = await Engine.create({
-    model: config.hfRepo,
+    model: blob,
     mainExecutorSettings: { maxNumTokens: config.contextWindow },
   });
 
   loadedModelId = modelId;
 
   // Warm-up
-  onProgress({ stage: 'warming-up', progress: 90, text: 'Warm-up inference...' });
+  onProgress({ stage: 'warming-up', progress: 95, text: 'Warm-up inference (compiling shaders)...' });
   try {
     const conv = await engine.createConversation({
       sessionConfig: { maxOutputTokens: 10 },
