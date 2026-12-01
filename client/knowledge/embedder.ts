@@ -45,8 +45,11 @@ export async function ensureEmbedder(): Promise<void> {
       mod.env.allowLocalModels = false;
     }
 
-    setStatus('loading', 'Downloading all-MiniLM-L6-v2 (~23MB)...');
+    // Prefer WebGPU (much faster), fall back to WASM
+    const hasWebGPU = !!navigator.gpu;
+    setStatus('loading', `Downloading all-MiniLM-L6-v2 (~23MB) [${hasWebGPU ? 'WebGPU' : 'WASM'}]...`);
     embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
+      device: hasWebGPU ? 'webgpu' : 'wasm',
       progress_callback: (p: any) => {
         if (p.status === 'progress' && p.progress) {
           setStatus('loading', `Downloading embedding model: ${Math.round(p.progress)}%`);
@@ -67,13 +70,13 @@ export async function embed(text: string): Promise<Float32Array> {
   return new Float32Array(output.data);
 }
 
-export async function embedBatch(texts: string[]): Promise<Float32Array[]> {
+export async function embedBatch(texts: string[], onChunkProgress?: (done: number, total: number) => void): Promise<Float32Array[]> {
   await ensureEmbedder();
   const results: Float32Array[] = [];
-  // Process in small batches to avoid OOM
-  for (const text of texts) {
-    const output = await embedder(text, { pooling: 'mean', normalize: true });
+  for (let i = 0; i < texts.length; i++) {
+    const output = await embedder(texts[i], { pooling: 'mean', normalize: true });
     results.push(new Float32Array(output.data));
+    onChunkProgress?.(i + 1, texts.length);
   }
   return results;
 }

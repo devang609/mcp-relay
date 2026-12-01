@@ -131,7 +131,10 @@ async function ingestText(title: string, text: string, source: 'text' | 'file' |
     ingestProgress = `Embedding ${chunks.length} chunks...`;
     renderApp();
 
-    const embeddings = await embedBatch(chunks);
+    const embeddings = await embedBatch(chunks, (done, total) => {
+      ingestProgress = `Embedding chunk ${done} / ${total}...`;
+      renderApp();
+    });
 
     const itemId = crypto.randomUUID();
     const knowledgeItem: KnowledgeItem = {
