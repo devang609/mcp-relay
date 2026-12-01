@@ -1,6 +1,9 @@
 import { generateCompletion, generateCompletionStream, isModelLoaded, resetChat, type ChatMessage, type CompletionResult } from '../model/webllm-engine.js';
 import { cloudCompletion, CLOUD_PROVIDERS } from '../model/cloud-provider.js';
 import { getConfig } from '../store/index.js';
+import { searchKnowledge, formatContextForLLM } from '../knowledge/search.js';
+import { getEmbedderStatus } from '../knowledge/embedder.js';
+import { getItemCount } from '../knowledge/store.js';
 
 export interface ChatOptions {
   query: string;
@@ -25,8 +28,22 @@ export async function chat(opts: ChatOptions): Promise<ChatResponse> {
     await resetChat();
   }
 
+  // RAG: search knowledge base for relevant context
+  let knowledgeContext = '';
+  const { status: embedderStatus } = getEmbedderStatus();
+  if (embedderStatus === 'ready' || await getItemCount() > 0) {
+    try {
+      const results = await searchKnowledge(query);
+      knowledgeContext = formatContextForLLM(results);
+    } catch { /* non-fatal */ }
+  }
+
+  const systemPrompt = knowledgeContext
+    ? `You are a helpful coding assistant. When asked to write code, respond with clean, well-formatted code using markdown code blocks (\`\`\`language). Explain briefly what the code does. Do NOT output raw JSON objects or tool calls.\n\n${knowledgeContext}`
+    : 'You are a helpful coding assistant. When asked to write code, respond with clean, well-formatted code using markdown code blocks (```language). Explain briefly what the code does. Do NOT output raw JSON objects or tool calls.';
+
   const messages: ChatMessage[] = [
-    { role: 'system', content: 'You are a helpful coding assistant. When asked to write code, respond with clean, well-formatted code using markdown code blocks (```language). Explain briefly what the code does. Do NOT output raw JSON objects or tool calls.' },
+    { role: 'system', content: systemPrompt },
     { role: 'user', content: query },
   ];
 

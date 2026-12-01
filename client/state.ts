@@ -20,7 +20,7 @@ export interface ChatMessage {
 }
 
 export interface AppState {
-  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard';
+  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard' | 'knowledge';
   gpuCaps: import('./model/webgpu-detect.js').GPUCapabilities | null;
   modelStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelProgress: ModelLoadProgress | null;
