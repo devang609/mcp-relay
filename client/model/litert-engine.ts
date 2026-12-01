@@ -17,6 +17,25 @@ async function ensureSDK(): Promise<void> {
   }
 }
 
+async function loadFromCache(cacheName: string, url: string): Promise<Blob | null> {
+  try {
+    const cache = await caches.open(cacheName);
+    const resp = await cache.match(url);
+    if (resp) return resp.blob();
+  } catch { /* Cache API unavailable (private browsing, etc.) */ }
+  return null;
+}
+
+function saveToCache(cacheName: string, url: string, blob: Blob): void {
+  try {
+    caches.open(cacheName).then(cache => {
+      cache.put(url, new Response(blob, {
+        headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(blob.size) },
+      }));
+    });
+  } catch { /* non-fatal */ }
+}
+
 export interface LiteRTModelConfig {
   hfRepo: string;
   /** Direct URL to the .litertlm weights file for progress-tracked download */
@@ -67,47 +86,58 @@ export async function loadLiteRTModel(
   onProgress({ stage: 'downloading', progress: 3, text: 'Loading LiteRT-LM runtime...' });
   await ensureSDK();
 
-  // Download weights with progress tracking
-  onProgress({ stage: 'downloading', progress: 5, text: 'Connecting to model server...' });
-  const startTime = performance.now();
-  const resp = await fetch(config.weightsUrl);
-  if (!resp.ok) throw new Error(`Model download failed: ${resp.status}`);
+  const CACHE_NAME = 'litert-model-weights';
+  let blob: Blob;
 
-  const totalBytes = parseInt(resp.headers.get('content-length') || '0', 10) || config.expectedBytes;
-  const reader = resp.body!.getReader();
-  const chunks: Uint8Array[] = [];
-  let loadedBytes = 0;
+  // Check Cache API for previously downloaded weights
+  const cached = await loadFromCache(CACHE_NAME, config.weightsUrl);
+  if (cached) {
+    const sizeMB = (cached.size / (1024 * 1024)).toFixed(0);
+    onProgress({ stage: 'downloading', progress: 85, text: `Loaded ${sizeMB} MB from cache` });
+    blob = cached;
+  } else {
+    onProgress({ stage: 'downloading', progress: 5, text: 'Connecting to model server...' });
+    const startTime = performance.now();
+    const resp = await fetch(config.weightsUrl);
+    if (!resp.ok) throw new Error(`Model download failed: ${resp.status}`);
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    loadedBytes += value.byteLength;
+    const totalBytes = parseInt(resp.headers.get('content-length') || '0', 10) || config.expectedBytes;
+    const reader = resp.body!.getReader();
+    const chunks: Uint8Array[] = [];
+    let loadedBytes = 0;
 
-    const elapsed = (performance.now() - startTime) / 1000;
-    const pct = totalBytes > 0 ? Math.min((loadedBytes / totalBytes) * 80, 80) : 0;
-    const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
-    const totalMB = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(0) : '?';
-    const speed = elapsed > 0 ? (loadedBytes / (1024 * 1024) / elapsed).toFixed(1) : '0';
-    const eta = totalBytes > 0 && elapsed > 0
-      ? Math.round((totalBytes - loadedBytes) / (loadedBytes / elapsed))
-      : 0;
-    const etaStr = eta > 60 ? `${Math.floor(eta / 60)}m ${eta % 60}s` : `${eta}s`;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loadedBytes += value.byteLength;
 
-    onProgress({
-      stage: 'downloading',
-      progress: 5 + Math.round(pct),
-      text: `${loadedMB} / ${totalMB} MB · ${speed} MB/s · ${etaStr} remaining`,
-      bytesLoaded: loadedBytes,
-      bytesTotal: totalBytes,
-    });
+      const elapsed = (performance.now() - startTime) / 1000;
+      const pct = totalBytes > 0 ? Math.min((loadedBytes / totalBytes) * 80, 80) : 0;
+      const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
+      const totalMB = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(0) : '?';
+      const speed = elapsed > 0 ? (loadedBytes / (1024 * 1024) / elapsed).toFixed(1) : '0';
+      const eta = totalBytes > 0 && elapsed > 0
+        ? Math.round((totalBytes - loadedBytes) / (loadedBytes / elapsed))
+        : 0;
+      const etaStr = eta > 60 ? `${Math.floor(eta / 60)}m ${eta % 60}s` : `${eta}s`;
+
+      onProgress({
+        stage: 'downloading',
+        progress: 5 + Math.round(pct),
+        text: `${loadedMB} / ${totalMB} MB · ${speed} MB/s · ${etaStr} remaining`,
+        bytesLoaded: loadedBytes,
+        bytesTotal: totalBytes,
+      });
+    }
+
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+    const totalMB = (loadedBytes / (1024 * 1024)).toFixed(0);
+    onProgress({ stage: 'compiling', progress: 87, text: `Downloaded ${totalMB} MB in ${elapsed}s — initializing engine...` });
+
+    blob = new Blob(chunks);
+    saveToCache(CACHE_NAME, config.weightsUrl, blob);
   }
-
-  const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
-  const totalMB = (loadedBytes / (1024 * 1024)).toFixed(0);
-  onProgress({ stage: 'compiling', progress: 87, text: `Downloaded ${totalMB} MB in ${elapsed}s — initializing engine...` });
-
-  const blob = new Blob(chunks);
   engine = await Engine.create({
     model: blob,
     mainExecutorSettings: { maxNumTokens: config.contextWindow },
