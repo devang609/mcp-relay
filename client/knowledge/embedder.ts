@@ -77,6 +77,8 @@ export async function embedBatch(texts: string[], onChunkProgress?: (done: numbe
     const output = await embedder(texts[i], { pooling: 'mean', normalize: true });
     results.push(new Float32Array(output.data));
     onChunkProgress?.(i + 1, texts.length);
+    // Yield to event loop every 5 chunks so UI stays responsive
+    if (i % 5 === 4) await new Promise(r => setTimeout(r, 0));
   }
   return results;
 }

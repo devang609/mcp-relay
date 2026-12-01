@@ -1,12 +1,15 @@
 import { state, escapeHtml, renderApp } from '../state.js';
 import { saveItem, getAllItems, deleteItem, getItemCount, type KnowledgeItem } from '../knowledge/store.js';
 import { ensureEmbedder, embed, embedBatch, getEmbedderStatus, onEmbedderStatusChange } from '../knowledge/embedder.js';
-import { chunkText } from '../knowledge/search.js';
+import { chunkText, searchKnowledge, type SearchResult } from '../knowledge/search.js';
 
 let items: Array<{ id: string; title: string; source: string; addedAt: number; chunkCount: number }> = [];
 let loaded = false;
 let ingesting = false;
 let ingestProgress = '';
+let searchQuery = '';
+let searchResults: SearchResult[] = [];
+let searching = false;
 
 async function loadItems() {
   items = await getAllItems();
@@ -99,6 +102,39 @@ export function renderKnowledge(): string {
           `).join('')}
         </div>
       </div>
+
+      <!-- Search your knowledge -->
+      ${items.length > 0 ? `
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Search Your Knowledge</span>
+          </div>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input class="input-field" id="knowledge-search" placeholder="Ask a question or search for something..." value="${escapeHtml(searchQuery)}" style="font-size:13px; flex:1;" />
+            <button class="btn btn-primary" id="btn-search-knowledge" ${searching ? 'disabled' : ''}>${searching ? 'Searching...' : 'Search'}</button>
+          </div>
+          ${searchResults.length > 0 ? `
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">
+              Found ${searchResults.length} relevant chunk${searchResults.length !== 1 ? 's' : ''}
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${searchResults.map((r, i) => `
+                <div style="padding:10px 12px; background:var(--bg-tertiary); border-radius:var(--radius); border-left:3px solid ${r.score > 0.6 ? 'var(--success)' : r.score > 0.4 ? 'var(--accent)' : 'var(--text-muted)'};">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">Match ${i + 1}</span>
+                    <span style="font-size:11px; padding:2px 6px; border-radius:10px; background:${r.score > 0.6 ? 'rgba(74,222,128,0.15)' : r.score > 0.4 ? 'rgba(96,165,250,0.15)' : 'rgba(148,163,184,0.15)'}; color:${r.score > 0.6 ? 'var(--success)' : r.score > 0.4 ? 'var(--accent)' : 'var(--text-muted)'};">${(r.score * 100).toFixed(0)}% match</span>
+                  </div>
+                  <div style="font-size:12px; color:var(--text-primary); line-height:1.5; white-space:pre-wrap; word-break:break-word;">${escapeHtml(r.chunk.text)}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : searchQuery && !searching ? `
+            <div style="text-align:center; padding:12px; color:var(--text-muted); font-size:12px;">
+              No matching knowledge found. Try different words or add more content.
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
 
       <!-- How it works -->
       <div class="card" style="opacity:0.7;">
@@ -195,6 +231,30 @@ export function attachKnowledgeEvents() {
         renderApp();
       }
     }
+  });
+
+  // Search knowledge
+  const searchInput = document.getElementById('knowledge-search') as HTMLInputElement;
+  const handleSearch = async () => {
+    const q = searchInput?.value?.trim();
+    if (!q) return;
+    searchQuery = q;
+    searching = true;
+    searchResults = [];
+    renderApp();
+    try {
+      await ensureEmbedder();
+      searchResults = await searchKnowledge(q, 6, 0.25);
+    } catch (err) {
+      console.error('Search failed:', err);
+    }
+    searching = false;
+    renderApp();
+  };
+
+  document.getElementById('btn-search-knowledge')?.addEventListener('click', handleSearch);
+  searchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleSearch();
   });
 
   document.querySelectorAll('[data-delete-item]').forEach(el => {
