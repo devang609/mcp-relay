@@ -1,0 +1,3 @@
+MCPRelay.
+The entire AI stack — inference, tools, knowledge, API server — running in a single browser tab. No server. No API key. No backend.
+mcprelay.embarko.app

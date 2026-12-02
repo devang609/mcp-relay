@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --ground: #09090b;
+        --ink: #fafafa;
+        --ink-secondary: #a1a1aa;
+        --ink-muted: #52525b;
+        --accent: #3b82f6;
+        --success: #22c55e;
+        --error: #ef4444;
+        --border: rgba(255,255,255,0.06);
+        --font-display: 'Inter', sans-serif;
+        --font-mono: 'JetBrains Mono', monospace;
+        --radius: 12px;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px;
+        overflow: hidden; background: var(--ground);
+      }
+      body::before {
+        content: '';
+        position: fixed; inset: 0;
+        background:
+          radial-gradient(ellipse 60% 50% at 20% 50%, rgba(59,130,246,0.04) 0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 30%, rgba(139,92,246,0.03) 0%, transparent 70%);
+        pointer-events: none;
+      }
+      #root {
+        width: 100%; height: 100%;
+        position: relative;
+        font-family: var(--font-display);
+      }
+
+      /* Scenes */
+      .scene { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+
+      /* Scene 1: Hook */
+      .hook-line {
+        font-family: var(--font-mono); font-size: 72px; font-weight: 500;
+        color: var(--ink); letter-spacing: -0.02em; line-height: 1.8;
+      }
+      .hook-line .ch {
+        opacity: 0; display: inline;
+      }
+      .hook-cursor {
+        display: inline-block; width: 4px; height: 0.85em;
+        background: var(--accent); vertical-align: text-bottom;
+        margin-left: 2px; opacity: 0;
+      }
+
+      /* Logo slam */
+      .logo-container {
+        display: flex; align-items: center; gap: 28px;
+        opacity: 0;
+      }
+      .logo-bolt {
+        font-size: 100px; filter: drop-shadow(0 0 32px rgba(59,130,246,0.5));
+      }
+      .logo-name {
+        font-size: 120px; font-weight: 800; color: var(--ink);
+        letter-spacing: -0.04em;
+      }
+      .logo-subtitle {
+        font-size: 36px; color: var(--ink-secondary); font-weight: 400;
+        letter-spacing: 0.02em; margin-top: 20px; opacity: 0;
+      }
+
+      /* Scene 2: GPU card */
+      .gpu-card {
+        width: 860px; padding: 48px 56px;
+        background: linear-gradient(145deg, rgba(17,17,19,0.95), rgba(13,13,15,0.98));
+        border: 1px solid var(--border); border-radius: 16px;
+        position: relative; overflow: hidden; opacity: 0;
+      }
+      .gpu-card::before {
+        content: ''; position: absolute; inset: 0;
+        background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 50%);
+        pointer-events: none;
+      }
+      .gpu-label {
+        display: flex; align-items: center; gap: 12px;
+        font-size: 32px; color: var(--success); font-weight: 600;
+        margin-bottom: 20px;
+      }
+      .gpu-dot {
+        width: 12px; height: 12px; border-radius: 50%;
+        background: var(--success); box-shadow: 0 0 10px var(--success);
+      }
+      .gpu-name { font-size: 36px; color: var(--ink); font-weight: 600; margin-bottom: 8px; }
+      .gpu-vram { font-size: 28px; color: var(--ink-secondary); margin-bottom: 28px; }
+      .progress-track {
+        width: 100%; height: 8px; border-radius: 4px;
+        background: rgba(255,255,255,0.06); overflow: hidden; margin-bottom: 12px;
+      }
+      .progress-fill {
+        width: 0%; height: 100%; border-radius: 4px;
+        background: linear-gradient(90deg, var(--accent), #60a5fa);
+      }
+      .progress-label {
+        font-size: 28px; font-family: var(--font-mono); color: var(--ink-secondary);
+      }
+      .model-ready {
+        display: flex; align-items: center; gap: 10px;
+        font-size: 32px; color: var(--success); font-weight: 600;
+        margin-top: 24px; opacity: 0;
+      }
+
+      /* Scene 3: Tools */
+      .tools-layout {
+        display: flex; gap: 72px; align-items: center;
+        opacity: 0; padding: 0 120px;
+      }
+      .server-list {
+        display: flex; flex-direction: column; gap: 16px;
+        width: 460px;
+      }
+      .server-item {
+        display: flex; align-items: center; gap: 16px;
+        padding: 20px 24px;
+        background: linear-gradient(145deg, rgba(17,17,19,0.9), rgba(13,13,15,0.95));
+        border: 1px solid var(--border); border-radius: 14px;
+        opacity: 0; transform: translateX(-20px);
+      }
+      .server-dot {
+        width: 10px; height: 10px; border-radius: 50%;
+        background: var(--success); box-shadow: 0 0 8px var(--success);
+        flex-shrink: 0;
+      }
+      .server-name { font-size: 32px; color: var(--ink); font-weight: 600; }
+      .server-tools { font-size: 28px; color: var(--ink-muted); font-family: var(--font-mono); }
+      .chat-card {
+        flex: 1; max-width: 800px; padding: 36px;
+        background: linear-gradient(145deg, rgba(17,17,19,0.9), rgba(13,13,15,0.95));
+        border: 1px solid var(--border); border-radius: 14px;
+        opacity: 0;
+      }
+      .chat-msg {
+        padding: 16px 20px; border-radius: 12px;
+        font-size: 28px; line-height: 1.5; margin-bottom: 14px;
+      }
+      .chat-user { background: rgba(59,130,246,0.1); color: var(--ink); border: 1px solid rgba(59,130,246,0.15); }
+      .chat-assistant { background: rgba(255,255,255,0.03); color: var(--ink-secondary); }
+      .tool-badge {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 6px 14px; border-radius: 8px;
+        background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.25);
+        font-size: 28px; font-family: var(--font-mono); color: var(--accent);
+        margin-bottom: 8px;
+      }
+      .stats-row {
+        display: flex; gap: 20px; margin-top: 16px;
+        font-size: 28px; font-family: var(--font-mono); color: var(--ink-muted);
+      }
+
+      /* Scene 4: API Format */
+      .api-layout {
+        display: flex; flex-direction: column; align-items: center; gap: 40px;
+        opacity: 0;
+      }
+      .format-buttons {
+        display: flex; gap: 16px;
+      }
+      .format-btn {
+        padding: 14px 44px; border-radius: 10px;
+        font-size: 32px; font-weight: 600; font-family: var(--font-display);
+        border: 1px solid var(--border); background: transparent;
+        color: var(--ink-secondary); cursor: pointer;
+      }
+      .format-btn.active {
+        background: var(--accent); color: #ffffff; border-color: var(--accent);
+        box-shadow: 0 0 20px rgba(59,130,246,0.3);
+      }
+      .api-info {
+        display: flex; flex-direction: column; gap: 14px;
+        width: 900px;
+      }
+      .api-row {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 16px 28px;
+        background: rgba(255,255,255,0.02); border-radius: 10px;
+      }
+      .api-label {
+        font-size: 28px; color: var(--ink-muted);
+        text-transform: uppercase; letter-spacing: 0.5px;
+      }
+      .api-value {
+        font-size: 28px; font-family: var(--font-mono); color: var(--accent);
+        font-weight: 500;
+      }
+      .format-note {
+        font-size: 32px; color: var(--ink-secondary); font-weight: 400;
+        letter-spacing: 0.01em; margin-top: 12px; opacity: 0;
+      }
+
+      /* Scene 5: Outro */
+      .outro-logo {
+        font-size: 140px; font-weight: 800; color: var(--ink);
+        letter-spacing: -0.04em; opacity: 0;
+      }
+      .outro-bolt {
+        font-size: 120px; opacity: 0; color: #3b82f6;
+        filter: drop-shadow(0 0 32px rgba(59,130,246,0.6));
+      }
+      .outro-tagline {
+        font-size: 40px; color: var(--ink-secondary); font-weight: 400;
+        margin-top: 28px; opacity: 0;
+      }
+      .outro-url {
+        font-size: 32px; font-family: var(--font-mono); color: var(--accent);
+        margin-top: 36px; opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="20" data-width="1920" data-height="1080">
+
+      <!-- SCENE 1: The Hook — 0s to 4.5s -->
+      <div class="scene clip" id="scene-hook" data-start="0" data-duration="4.5" data-track-index="0">
+        <div id="hook-line-1" class="hook-line"><span class="ch l1">N</span><span class="ch l1">o</span><span class="ch l1"> </span><span class="ch l1">s</span><span class="ch l1">e</span><span class="ch l1">r</span><span class="ch l1">v</span><span class="ch l1">e</span><span class="ch l1">r</span><span class="ch l1">.</span><span class="hook-cursor" id="cursor-1"></span></div>
+        <div id="hook-line-2" class="hook-line"><span class="ch l2">N</span><span class="ch l2">o</span><span class="ch l2"> </span><span class="ch l2">A</span><span class="ch l2">P</span><span class="ch l2">I</span><span class="ch l2"> </span><span class="ch l2">k</span><span class="ch l2">e</span><span class="ch l2">y</span><span class="ch l2">.</span><span class="hook-cursor" id="cursor-2"></span></div>
+        <div id="hook-line-3" class="hook-line"><span class="ch l3">N</span><span class="ch l3">o</span><span class="ch l3"> </span><span class="ch l3">b</span><span class="ch l3">a</span><span class="ch l3">c</span><span class="ch l3">k</span><span class="ch l3">e</span><span class="ch l3">n</span><span class="ch l3">d</span><span class="ch l3">.</span><span class="hook-cursor" id="cursor-3"></span></div>
+        <div class="logo-container" id="logo-slam">
+          <span class="logo-bolt" id="logo-bolt" style="color: #3b82f6;">⚡</span>
+          <span class="logo-name">MCPRelay</span>
+        </div>
+        <div class="logo-subtitle" id="logo-subtitle" data-layout-ignore>Your browser is the infrastructure.</div>
+      </div>
+
+      <!-- SCENE 2: GPU Awakens — 4.5s to 8.5s -->
+      <div class="scene clip" id="scene-gpu" data-start="4.5" data-duration="4" data-track-index="1">
+        <div class="gpu-card" id="gpu-card">
+          <div class="gpu-label"><div class="gpu-dot"></div> GPU Detected</div>
+          <div class="gpu-name">NVIDIA GeForce RTX 4070</div>
+          <div class="gpu-vram">~8.0 GB VRAM available</div>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+          <div class="progress-label" id="progress-label">Downloading Gemma 4 E2B (2.4 GB)...</div>
+          <div class="model-ready" id="model-ready">✓ Model Ready</div>
+        </div>
+      </div>
+
+      <!-- SCENE 3: Tools & Intelligence — 8.5s to 13.5s -->
+      <div class="scene clip" id="scene-tools" data-start="8.5" data-duration="5" data-track-index="2">
+        <div class="tools-layout" id="tools-layout">
+          <div class="server-list">
+            <div class="server-item" id="srv-1"><div class="server-dot"></div><div><div class="server-name">DeepWiki</div><div class="server-tools" data-layout-ignore>4 tools</div></div></div>
+            <div class="server-item" id="srv-2"><div class="server-dot"></div><div><div class="server-name">Context7</div><div class="server-tools" data-layout-ignore>3 tools</div></div></div>
+            <div class="server-item" id="srv-3"><div class="server-dot"></div><div><div class="server-name">Firecrawl</div><div class="server-tools" data-layout-ignore>5 tools</div></div></div>
+          </div>
+          <div class="chat-card" id="chat-card">
+            <div class="chat-msg chat-user" data-layout-ignore>What is the MCP protocol?</div>
+            <div class="tool-badge" id="tool-badge" data-layout-ignore>⚡ Called: deep_research</div>
+            <div class="chat-msg chat-assistant" id="chat-response" data-layout-ignore>MCP is an open standard that lets LLMs connect to external tools...</div>
+            <div class="stats-row" data-layout-ignore>
+              <span>12 tools</span><span>·</span><span>3 servers</span><span>·</span><span>0 API calls</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 4: API Format Trick — 13.5s to 17.5s -->
+      <div class="scene clip" id="scene-api" data-start="13.5" data-duration="4" data-track-index="3">
+        <div class="api-layout" id="api-layout">
+          <div class="format-buttons" id="format-buttons">
+            <div class="format-btn active" id="btn-openai">OpenAI</div>
+            <div class="format-btn" id="btn-anthropic">Anthropic</div>
+            <div class="format-btn" id="btn-gemini">Gemini</div>
+          </div>
+          <div class="api-info" id="api-info" data-layout-ignore>
+            <div class="api-row">
+              <span class="api-label">Endpoint</span>
+              <span class="api-value" id="api-endpoint">/v1/chat/completions</span>
+            </div>
+            <div class="api-row">
+              <span class="api-label">Responds As</span>
+              <span class="api-value" id="api-model">gpt-4o-mini</span>
+            </div>
+            <div class="api-row">
+              <span class="api-label">Backend</span>
+              <span class="api-value" style="color: var(--success);">Gemma 4 E2B (local WebGPU)</span>
+            </div>
+          </div>
+          <div class="format-note" id="format-note" data-layout-ignore>Your Gemma model. Their format.</div>
+        </div>
+      </div>
+
+      <!-- SCENE 5: Outro — 17s to 20s -->
+      <div class="scene clip" id="scene-outro" data-start="17" data-duration="3" data-track-index="4">
+        <div id="outro-bolt" class="outro-bolt">⚡</div>
+        <div id="outro-logo" class="outro-logo">MCPRelay</div>
+        <div id="outro-tagline" class="outro-tagline">The entire AI stack. In one tab.</div>
+        <div id="outro-url" class="outro-url">mcprelay.embarko.app</div>
+      </div>
+
+      <!-- AUDIO -->
+      <audio id="bg-music" data-start="0" data-duration="20" data-track-index="10" data-volume="0.32"
+             src="assets/music/happy-beats-business-moves-vol-12-by-ende-dot-app.mp3"></audio>
+
+      <audio id="sfx-logo-slam" data-start="2.95" data-duration="1.5" data-track-index="11" data-volume="0.70"
+             src="assets/sfx/impact/impactBell_heavy_000.ogg"></audio>
+
+      <audio id="sfx-model-ready" data-start="7.55" data-duration="0.19" data-track-index="12" data-volume="0.60"
+             src="assets/sfx/interface/drop_002.ogg"></audio>
+
+      <audio id="sfx-srv-1" data-start="9.2" data-duration="0.11" data-track-index="13" data-volume="0.45"
+             src="assets/sfx/interface/drop_001.ogg"></audio>
+
+      <audio id="sfx-srv-2" data-start="9.75" data-duration="0.11" data-track-index="14" data-volume="0.45"
+             src="assets/sfx/interface/drop_001.ogg"></audio>
+
+      <audio id="sfx-srv-3" data-start="10.3" data-duration="0.11" data-track-index="15" data-volume="0.45"
+             src="assets/sfx/interface/drop_001.ogg"></audio>
+
+      <audio id="sfx-format-click" data-start="14.8" data-duration="0.06" data-track-index="16" data-volume="0.55"
+             src="assets/sfx/ui/mouseclick1.ogg"></audio>
+
+      <audio id="sfx-outro" data-start="17.0" data-duration="0.19" data-track-index="17" data-volume="0.65"
+             src="assets/sfx/impact/impactSoft_medium_001.ogg"></audio>
+
+      <audio id="sfx-key-1" data-start="0.1" data-duration="0.3" data-track-index="18" data-volume="0.25"
+             src="assets/sfx/keyboard/keypress-001.wav"></audio>
+      <audio id="sfx-key-2" data-start="1.2" data-duration="0.3" data-track-index="19" data-volume="0.25"
+             src="assets/sfx/keyboard/keypress-005.wav"></audio>
+      <audio id="sfx-key-3" data-start="2.1" data-duration="0.3" data-track-index="20" data-volume="0.25"
+             src="assets/sfx/keyboard/keypress-012.wav"></audio>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // ── SCENE 1: Hook (0–4s) — letter-by-letter typing ──────
+
+      // Line 1: "No server." — 10 chars, 0.05s each = 0.5s, starts at 0.1s
+      tl.to("#cursor-1", { opacity: 1, duration: 0.01 }, 0.1);
+      tl.to(".l1", { opacity: 1, duration: 0.01, stagger: 0.05, ease: "none" }, 0.1);
+      // cursor blinks after line 1 finishes (0.1 + 10*0.05 = 0.6)
+      tl.to("#cursor-1", { opacity: 0, duration: 0.25, repeat: 1, yoyo: true }, 0.65);
+
+      // Line 2: "No API key." — 11 chars, starts at 1.2s
+      tl.to("#cursor-1", { opacity: 0, duration: 0.05 }, 1.2);
+      tl.to("#cursor-2", { opacity: 1, duration: 0.01 }, 1.2);
+      tl.to(".l2", { opacity: 1, duration: 0.01, stagger: 0.05, ease: "none" }, 1.2);
+      // cursor blinks after line 2 (1.2 + 11*0.05 = 1.75)
+      tl.to("#cursor-2", { opacity: 0, duration: 0.2, repeat: 1, yoyo: true }, 1.8);
+
+      // Line 3: "No backend." — 11 chars, starts at 2.15s
+      tl.to("#cursor-2", { opacity: 0, duration: 0.01, overwrite: "auto" }, 2.15);
+      tl.to("#cursor-3", { opacity: 1, duration: 0.01 }, 2.15);
+      tl.to(".l3", { opacity: 1, duration: 0.01, stagger: 0.05, ease: "none" }, 2.15);
+
+      // All lines + cursors fade, logo slams in
+      tl.to("#hook-line-1, #hook-line-2, #hook-line-3", { opacity: 0, duration: 0.15 }, 2.8);
+      tl.to("#cursor-3", { opacity: 0, duration: 0.05 }, 2.8);
+      tl.fromTo("#logo-slam",
+        { opacity: 0, scale: 1.3, filter: "blur(12px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" },
+        2.95 // beat-locked: 2.73s
+      );
+      tl.fromTo("#logo-subtitle",
+        { opacity: 0, y: 15 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" },
+        3.3
+      );
+
+      // Scene 1 out
+      tl.to("#scene-hook", { opacity: 0, duration: 0.3 }, 4.2);
+
+      // ── SCENE 2: GPU Awakens (4.5–8.5s) ─────────────────────
+
+      tl.fromTo("#gpu-card",
+        { opacity: 0, y: 30, scale: 0.95 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "power3.out" },
+        4.7
+      );
+
+      // Progress bar fills
+      tl.fromTo("#progress-fill",
+        { width: "0%" },
+        { width: "100%", duration: 2.2, ease: "power1.inOut" },
+        5.2
+      );
+      tl.to("#progress-label", { opacity: 0, duration: 0.15 }, 7.4);
+
+      // Model ready pops in
+      tl.fromTo("#model-ready",
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" },
+        7.55
+      );
+
+      // Scene 2 out
+      tl.to("#scene-gpu", { opacity: 0, duration: 0.3 }, 8.2);
+
+      // ── SCENE 3: Tools (8.5–13.5s) ──────────────────────────
+
+      tl.fromTo("#tools-layout", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 8.7);
+
+      // Servers slide in one by one // beat-grid: 9.29s, 9.83s, 10.37s
+      tl.fromTo("#srv-1",
+        { opacity: 0, x: -20 },
+        { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" },
+        9.2 // beat-grid: snapping to ~9.29s
+      );
+      tl.fromTo("#srv-2",
+        { opacity: 0, x: -20 },
+        { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" },
+        9.75 // beat-grid: snapping to ~9.83s
+      );
+      tl.fromTo("#srv-3",
+        { opacity: 0, x: -20 },
+        { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" },
+        10.3 // beat-grid: snapping to ~10.37s
+      );
+
+      // Chat card fades in
+      tl.fromTo("#chat-card",
+        { opacity: 0, y: 15 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" },
+        10.8
+      );
+
+      // Tool badge glows
+      tl.fromTo("#tool-badge",
+        { boxShadow: "0 0 0px rgba(59,130,246,0)" },
+        { boxShadow: "0 0 12px rgba(59,130,246,0.4)", duration: 0.5, yoyo: true, repeat: 1 },
+        11.3
+      );
+
+      // Scene 3 out
+      tl.to("#scene-tools", { opacity: 0, duration: 0.3 }, 13.2);
+
+      // ── SCENE 4: API Format (13.5–17.5s) ────────────────────
+
+      tl.fromTo("#api-layout",
+        { opacity: 0, y: 20 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+        13.6
+      );
+
+      // Simulated format switch at ~14.8s: OpenAI → Anthropic
+      tl.to({}, {
+        duration: 0.01,
+        onComplete: function() {
+          var openai = document.getElementById("btn-openai");
+          var anthropic = document.getElementById("btn-anthropic");
+          if (openai) openai.classList.remove("active");
+          if (anthropic) anthropic.classList.add("active");
+          var endpoint = document.getElementById("api-endpoint");
+          var model = document.getElementById("api-model");
+          if (endpoint) endpoint.textContent = "/v1/messages";
+          if (model) model.textContent = "claude-3-haiku-20240307";
+        }
+      }, 14.8);
+
+      // Flash effect on the button
+      tl.fromTo("#btn-anthropic",
+        { boxShadow: "0 0 24px rgba(59,130,246,0.6)" },
+        { boxShadow: "0 0 0px rgba(59,130,246,0)", duration: 0.5, ease: "power2.out" },
+        14.85
+      );
+
+      // "Your Gemma model. Their format." fades in
+      tl.fromTo("#format-note",
+        { opacity: 0, y: 10 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" },
+        14.5
+      );
+
+      // Scene 4 out // beat-locked: 17.47s strong cue
+      tl.to("#scene-api", { opacity: 0, duration: 0.25 }, 16.7);
+
+      // ── SCENE 5: Outro (17–20s) ─────────────────────────────
+
+      tl.fromTo("#outro-bolt",
+        { opacity: 0, scale: 1.5 },
+        { opacity: 1, scale: 1, duration: 0.3, ease: "power4.out" },
+        17.0
+      );
+      tl.fromTo("#outro-logo",
+        { opacity: 0, scale: 0.9, filter: "blur(8px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" },
+        17.15
+      );
+      tl.fromTo("#outro-tagline",
+        { opacity: 0, y: 15 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" },
+        17.5
+      );
+      tl.fromTo("#outro-url",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.3, ease: "power2.out" },
+        17.7
+      );
+
+      // Subtle glow pulse on bolt
+      tl.fromTo("#outro-bolt",
+        { filter: "drop-shadow(0 0 24px rgba(59,130,246,0.4))" },
+        { filter: "drop-shadow(0 0 48px rgba(59,130,246,0.8))", duration: 0.8, yoyo: true, repeat: 1 },
+        17.8
+      );
+
+      // Music fade out handled by renderer
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

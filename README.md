@@ -1,5 +1,7 @@
 # MCPRelay — Code Mode Agent Harness
 
+<video src="brag-output/brag.mp4" poster="brag-output/brag.jpg" width="100%" autoplay loop muted playsinline></video>
+
 **Your agent writes programs instead of making tool calls.**
 
 MCPRelay cuts LLM tool-calling cost by giving the model three tools instead of fifty: `search_tools`, `describe_tools`, and `execute`. The model searches for what it needs, pulls a few schemas, writes a short JavaScript program against a typed facade, and that program runs in a QuickJS-WASM sandbox in your browser tab.
