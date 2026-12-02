@@ -11,6 +11,7 @@ import { renderMCP, attachMCPEvents } from './tabs/mcp.js';
 import { renderSandbox, attachSandboxEvents } from './tabs/sandbox.js';
 import { renderDashboard, attachDashboardEvents } from './tabs/dashboard.js';
 import { renderKnowledge, attachKnowledgeEvents } from './tabs/knowledge.js';
+import { renderApi, attachApiEvents } from './tabs/api.js';
 
 function renderCompat(): string {
   const compat = checkBrowserCompat();
@@ -37,6 +38,7 @@ function renderHeader(): string {
         <button class="nav-tab ${state.view === 'sandbox' ? 'active' : ''}" data-view="sandbox">Sandbox</button>
         <button class="nav-tab ${state.view === 'dashboard' ? 'active' : ''}" data-view="dashboard">Dashboard</button>
         <button class="nav-tab ${state.view === 'knowledge' ? 'active' : ''}" data-view="knowledge">Knowledge</button>
+        <button class="nav-tab ${state.view === 'api' ? 'active' : ''}" data-view="api">API</button>
       </nav>
     </header>
   `;
@@ -54,6 +56,7 @@ function render() {
         ${state.view === 'sandbox' ? renderSandbox() : ''}
         ${state.view === 'dashboard' ? renderDashboard() : ''}
         ${state.view === 'knowledge' ? renderKnowledge() : ''}
+        ${state.view === 'api' ? renderApi() : ''}
       </div>
       <div class="side-panel">
         ${renderModelCard()}
@@ -83,6 +86,7 @@ function attachEvents() {
   if (state.view === 'sandbox') attachSandboxEvents();
   if (state.view === 'dashboard') attachDashboardEvents();
   if (state.view === 'knowledge') attachKnowledgeEvents();
+  if (state.view === 'api') attachApiEvents();
 
   // Sidebar: add server button
   document.getElementById('btn-add-server')?.addEventListener('click', () => {
