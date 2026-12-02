@@ -15,6 +15,9 @@ import {
   getCurrentModelId,
   type CompletionResult,
 } from '../model/webllm-engine.js';
+import { cloudCompletion, CLOUD_PROVIDERS } from '../model/cloud-provider.js';
+import { getConfig } from '../store/index.js';
+import { state } from '../state.js';
 import {
   parseRequest,
   formatResponse,
@@ -29,11 +32,17 @@ let _serving = false;
 let _requestCount = 0;
 let _onStatusChange: (() => void) | null = null;
 
+export function isApiReady(): boolean {
+  return isModelLoaded() || state.cloudMode;
+}
+
 export function getApiServerStatus() {
   return {
     serving: _serving,
     modelLoaded: isModelLoaded(),
-    modelId: getCurrentModelId(),
+    cloudMode: state.cloudMode,
+    ready: isApiReady(),
+    modelId: getCurrentModelId() || (state.cloudMode ? state.cloudProvider : null),
     requestCount: _requestCount,
   };
 }
@@ -55,32 +64,42 @@ export async function handleApiRequest(
 ): Promise<{ status: number; body: any; latencyMs: number }> {
   const start = performance.now();
 
-  if (!isModelLoaded()) {
+  if (!isApiReady()) {
     return {
       status: 503,
-      body: { error: { message: 'No model loaded. Load a model first.', type: 'server_error' } },
+      body: { error: { message: 'No model loaded and no cloud key configured.', type: 'server_error' } },
       latencyMs: 0,
     };
   }
 
   try {
     const parsed = parseRequest(format, body);
-    const model = getCurrentModelId() || 'gemma-local';
+    const model = getCurrentModelId() || state.cloudProvider || 'local';
 
     let result: CompletionResult;
 
-    if (parsed.stream && format === 'openai' && onStreamToken) {
-      const streamId = `chatcmpl-${crypto.randomUUID().slice(0, 8)}`;
-      result = await generateCompletionStream(
-        parsed.messages,
-        (token) => {
-          onStreamToken(formatOpenAIStreamChunk(token, model, streamId));
-        },
-        { maxTokens: parsed.maxTokens, temperature: parsed.temperature },
-      );
-      onStreamToken(formatOpenAIStreamEnd(model, streamId, result.usage));
+    if (isModelLoaded()) {
+      if (parsed.stream && format === 'openai' && onStreamToken) {
+        const streamId = `chatcmpl-${crypto.randomUUID().slice(0, 8)}`;
+        result = await generateCompletionStream(
+          parsed.messages,
+          (token) => {
+            onStreamToken(formatOpenAIStreamChunk(token, model, streamId));
+          },
+          { maxTokens: parsed.maxTokens, temperature: parsed.temperature },
+        );
+        onStreamToken(formatOpenAIStreamEnd(model, streamId, result.usage));
+      } else {
+        result = await generateCompletion(parsed.messages, {
+          maxTokens: parsed.maxTokens,
+          temperature: parsed.temperature,
+        });
+      }
     } else {
-      result = await generateCompletion(parsed.messages, {
+      const cloudKey = await getConfig('cloudApiKey') as string;
+      const providerId = state.cloudProvider || 'groq';
+      const provider = CLOUD_PROVIDERS.find(p => p.id === providerId) || CLOUD_PROVIDERS[0];
+      result = await cloudCompletion(cloudKey, provider, parsed.messages, {
         maxTokens: parsed.maxTokens,
         temperature: parsed.temperature,
       });

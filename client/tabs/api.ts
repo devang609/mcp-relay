@@ -6,6 +6,7 @@ import {
   stopApiServer,
   getApiServerStatus,
   onApiServerStatusChange,
+  isApiReady,
 } from '../api-server/bridge.js';
 import { exampleCurl, type ApiFormat } from '../api-server/formats.js';
 
@@ -36,8 +37,8 @@ function getModelAlias(): string {
 
 export function renderApi(): string {
   const status = getApiServerStatus();
-  const loaded = isModelLoaded();
-  const modelId = getCurrentModelId() || 'none';
+  const loaded = isApiReady();
+  const modelId = getCurrentModelId() || (state.cloudMode ? `cloud:${state.cloudProvider}` : 'none');
   const baseUrl = window.location.origin;
 
   return `
@@ -49,7 +50,7 @@ export function renderApi(): string {
           <span class="card-title">API Server</span>
           <div style="display:flex; align-items:center; gap:8px;">
             <div class="status-dot ${loaded ? 'ready' : 'idle'}"></div>
-            <span style="font-size:12px; color:var(--text-muted);">${loaded ? 'Model loaded' : 'No model loaded'}</span>
+            <span style="font-size:12px; color:var(--text-muted);">${loaded ? (isModelLoaded() ? 'Local model' : 'Cloud mode') : 'No model loaded'}</span>
           </div>
         </div>
         <div style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">
@@ -58,14 +59,14 @@ export function renderApi(): string {
 
         ${!loaded ? `
           <div style="padding:12px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); border-radius:var(--radius); font-size:13px; color:var(--error);">
-            Load a model from the LLM tab first. The API server needs a running model.
+            Load a model or add a cloud API key from the LLM tab first.
           </div>
         ` : `
           <!-- Connection info -->
           <div style="display:flex; flex-direction:column; gap:10px; padding:16px; background:var(--bg-tertiary); border-radius:var(--radius); border:1px solid var(--border);">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Loaded Model</span>
-              <span style="font-size:13px; font-weight:600; color:var(--text-primary); font-family:'JetBrains Mono',monospace;">${escapeHtml(modelId)}</span>
+              <span style="font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Backend</span>
+              <span style="font-size:13px; font-weight:600; color:var(--text-primary); font-family:'JetBrains Mono',monospace;">${escapeHtml(isModelLoaded() ? modelId : 'Cloud (' + state.cloudProvider + ')')}</span>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span style="font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Responds As</span>
@@ -225,8 +226,8 @@ function buildTestBody(format: ApiFormat, prompt: string): any {
 export function attachApiEvents() {
   onApiServerStatusChange(() => renderApp());
 
-  // Start the BroadcastChannel server if model is loaded
-  if (isModelLoaded()) {
+  // Start the BroadcastChannel server if model/cloud is ready
+  if (isApiReady()) {
     startApiServer();
   }
 
