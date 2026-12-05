@@ -13,6 +13,158 @@ let loading = false;
 let loadError = '';
 let formaSpec: string | null = null;
 
+// Three.js state (lazy-loaded)
+let threeScene: any = null;
+let threeCamera: any = null;
+let threeRenderer: any = null;
+let threeControls: any = null;
+let threeAnimId: number | null = null;
+let THREE: any = null;
+let GLTFLoader: any = null;
+let OrbitControls: any = null;
+
+async function loadThree() {
+  if (THREE) return;
+  const mod = await import('three');
+  THREE = mod;
+  const { OrbitControls: OC } = await import('three/examples/jsm/controls/OrbitControls.js');
+  OrbitControls = OC;
+  const { GLTFLoader: GL } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  GLTFLoader = GL;
+}
+
+function disposeThree() {
+  if (threeAnimId !== null) cancelAnimationFrame(threeAnimId);
+  threeAnimId = null;
+  if (threeRenderer) {
+    threeRenderer.dispose();
+    threeRenderer.domElement.remove();
+  }
+  threeRenderer = null;
+  threeScene = null;
+  threeCamera = null;
+  threeControls = null;
+}
+
+function initThreeScene(container: HTMLElement) {
+  if (!THREE) return;
+  disposeThree();
+
+  const w = container.clientWidth || 400;
+  const h = container.clientHeight || 300;
+
+  threeScene = new THREE.Scene();
+  threeScene.background = new THREE.Color(0x1a1a2e);
+
+  threeCamera = new THREE.PerspectiveCamera(45, w / h, 0.01, 100);
+  threeCamera.position.set(4, 3, 4);
+
+  threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+  threeRenderer.setSize(w, h);
+  threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  threeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  threeRenderer.toneMappingExposure = 1.2;
+  container.innerHTML = '';
+  container.appendChild(threeRenderer.domElement);
+
+  threeControls = new OrbitControls(threeCamera, threeRenderer.domElement);
+  threeControls.enableDamping = true;
+  threeControls.dampingFactor = 0.08;
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  threeScene.add(ambientLight);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  dirLight.position.set(5, 8, 5);
+  threeScene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x8888ff, 0.4);
+  fillLight.position.set(-3, 2, -4);
+  threeScene.add(fillLight);
+
+  const gridHelper = new THREE.GridHelper(10, 20, 0x444466, 0x2a2a3e);
+  threeScene.add(gridHelper);
+
+  function animate() {
+    threeAnimId = requestAnimationFrame(animate);
+    threeControls.update();
+    threeRenderer.render(threeScene, threeCamera);
+  }
+  animate();
+
+  const resizeObs = new ResizeObserver(() => {
+    const nw = container.clientWidth;
+    const nh = container.clientHeight;
+    if (nw > 0 && nh > 0 && threeCamera && threeRenderer) {
+      threeCamera.aspect = nw / nh;
+      threeCamera.updateProjectionMatrix();
+      threeRenderer.setSize(nw, nh);
+    }
+  });
+  resizeObs.observe(container);
+}
+
+async function loadGlbIntoScene(glbBytes: Uint8Array) {
+  if (!THREE || !threeScene || !GLTFLoader) return;
+
+  // Remove old meshes
+  const toRemove: any[] = [];
+  threeScene.traverse((child: any) => {
+    if (child.isMesh) toRemove.push(child);
+  });
+  toRemove.forEach((m: any) => {
+    m.geometry?.dispose();
+    if (Array.isArray(m.material)) m.material.forEach((mat: any) => mat.dispose());
+    else m.material?.dispose();
+    threeScene.remove(m);
+  });
+
+  const loader = new GLTFLoader();
+  const blob = new Blob([glbBytes], { type: 'model/gltf-binary' });
+  const url = URL.createObjectURL(blob);
+
+  return new Promise<void>((resolve, reject) => {
+    loader.load(url, (gltf: any) => {
+      URL.revokeObjectURL(url);
+
+      const model = gltf.scene;
+      // Auto-center and scale
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const scale = maxDim > 0 ? 3 / maxDim : 1;
+      model.scale.setScalar(scale);
+      model.position.sub(center.multiplyScalar(scale));
+
+      // Apply a nicer material if the model has none
+      model.traverse((child: any) => {
+        if (child.isMesh) {
+          if (!child.material || (child.material.color && child.material.color.r === 1 && child.material.color.g === 1 && child.material.color.b === 1)) {
+            child.material = new THREE.MeshStandardMaterial({
+              color: 0x6c8ebf,
+              metalness: 0.3,
+              roughness: 0.5,
+            });
+          }
+        }
+      });
+
+      threeScene.add(model);
+
+      // Reset camera
+      if (threeCamera && threeControls) {
+        threeCamera.position.set(4, 3, 4);
+        threeControls.target.set(0, 0, 0);
+        threeControls.update();
+      }
+
+      resolve();
+    }, undefined, (err: any) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    });
+  });
+}
+
 async function ensureEngine(): Promise<FormaEngine> {
   if (engine) return engine;
   if (loading) throw new Error('Forma is still loading');
@@ -163,11 +315,27 @@ async function runEval() {
     state.formaOutput = obs.text;
 
     if (obs.ok) {
-      const pngBytes = s.exportScenePngBytes(512, state.formaView);
+      const pngView = state.formaView === '3d' ? 'quad' : state.formaView;
+      const pngBytes = s.exportScenePngBytes(512, pngView);
       const blob = new Blob([pngBytes], { type: 'image/png' });
       if (state.formaPreviewUrl) URL.revokeObjectURL(state.formaPreviewUrl);
       state.formaPreviewUrl = URL.createObjectURL(blob);
       state.formaExportReady = true;
+
+      // Load into Three.js for interactive 3D
+      try {
+        await loadThree();
+        const container = document.getElementById('forma-3d-canvas');
+        if (container) {
+          if (!threeRenderer) initThreeScene(container);
+          const glbBytes = s.exportSceneBytes('glb');
+          await loadGlbIntoScene(glbBytes);
+          state.forma3dReady = true;
+          state.formaView = '3d';
+        }
+      } catch (e) {
+        console.warn('Three.js load failed, falling back to static preview:', e);
+      }
     }
   } catch (err) {
     state.formaOutput = `Error: ${err instanceof Error ? err.message : String(err)}`;
@@ -219,6 +387,7 @@ async function handleSvgExport() {
 }
 
 async function handleViewChange(view: string) {
+  if (view === '3d') return;
   state.formaView = view;
   if (!session || !state.formaExportReady) return;
   try {
@@ -296,15 +465,22 @@ export function renderForma(): string {
           <div class="card" style="flex:1; display:flex; flex-direction:column;">
             <div class="card-header">
               <span class="card-title">Preview</span>
-              <div style="display:flex; gap:4px; align-items:center;">
-                <select id="forma-view-select" class="input-field" style="font-size:11px; width:auto; padding:2px 6px;">
-                  ${views.map(v =>
-                    `<option value="${v}" ${v === state.formaView ? 'selected' : ''}>${v}</option>`
-                  ).join('')}
-                </select>
+              <div style="display:flex; gap:6px; align-items:center;">
+                ${state.formaExportReady ? `
+                  <button class="btn btn-sm ${state.formaView === '3d' ? 'btn-primary' : ''}" id="forma-view-3d" style="font-size:10px; padding:2px 8px;">3D</button>
+                  <button class="btn btn-sm ${state.formaView !== '3d' ? 'btn-primary' : ''}" id="forma-view-static" style="font-size:10px; padding:2px 8px;">Static</button>
+                ` : ''}
+                ${state.formaView !== '3d' ? `
+                  <select id="forma-view-select" class="input-field" style="font-size:11px; width:auto; padding:2px 6px;">
+                    ${views.map(v =>
+                      `<option value="${v}" ${v === state.formaView ? 'selected' : ''}>${v}</option>`
+                    ).join('')}
+                  </select>
+                ` : ''}
               </div>
             </div>
-            <div id="forma-preview" style="flex:1; display:flex; align-items:center; justify-content:center; background:var(--code-bg); border-radius:var(--radius); min-height:200px; overflow:hidden;">
+            <div id="forma-3d-canvas" style="flex:1; display:${state.formaView === '3d' ? 'block' : 'none'}; background:var(--code-bg); border-radius:var(--radius); min-height:200px; overflow:hidden;"></div>
+            <div id="forma-preview" style="flex:1; display:${state.formaView === '3d' ? 'none' : 'flex'}; align-items:center; justify-content:center; background:var(--code-bg); border-radius:var(--radius); min-height:200px; overflow:hidden;">
               ${state.formaPreviewUrl
                 ? `<img src="${state.formaPreviewUrl}" style="max-width:100%; max-height:100%; image-rendering:auto;" alt="3D Preview" />`
                 : '<div style="color:var(--text-muted); font-size:13px;">Write a Forma-Pipe script and click Build to preview</div>'}
@@ -388,6 +564,32 @@ export function attachFormaEvents() {
     const prompt = state.formaPrompt.trim();
     if (prompt) generateFormaCode(prompt);
   });
+
+  document.getElementById('forma-view-3d')?.addEventListener('click', () => {
+    state.formaView = '3d';
+    renderApp();
+  });
+
+  document.getElementById('forma-view-static')?.addEventListener('click', () => {
+    state.formaView = 'quad';
+    renderApp();
+  });
+
+  // Re-attach Three.js canvas after re-render if 3D view is active
+  if (state.formaView === '3d' && state.forma3dReady && threeRenderer) {
+    const container = document.getElementById('forma-3d-canvas');
+    if (container && !container.contains(threeRenderer.domElement)) {
+      container.innerHTML = '';
+      container.appendChild(threeRenderer.domElement);
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        threeCamera.aspect = w / h;
+        threeCamera.updateProjectionMatrix();
+        threeRenderer.setSize(w, h);
+      }
+    }
+  }
 
   document.getElementById('forma-run-btn')?.addEventListener('click', () => runEval());
 

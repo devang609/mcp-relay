@@ -57,6 +57,7 @@ export interface AppState {
   formaView: string;
   formaPrompt: string;
   formaGenerating: boolean;
+  forma3dReady: boolean;
 }
 
 export const DEFAULT_SERVERS: ServerConfig[] = [
@@ -109,6 +110,7 @@ if (results.length > 0) {
   formaView: 'quad',
   formaPrompt: '',
   formaGenerating: false,
+  forma3dReady: false,
 };
 
 export let renderApp: () => void = () => {};
