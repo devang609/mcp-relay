@@ -105,16 +105,21 @@ function initThreeScene(container: HTMLElement) {
 async function loadGlbIntoScene(glbBytes: Uint8Array) {
   if (!THREE || !threeScene || !GLTFLoader) return;
 
-  // Remove old meshes
+  // Remove all user-added objects (keep lights and grid)
   const toRemove: any[] = [];
-  threeScene.traverse((child: any) => {
-    if (child.isMesh) toRemove.push(child);
-  });
-  toRemove.forEach((m: any) => {
-    m.geometry?.dispose();
-    if (Array.isArray(m.material)) m.material.forEach((mat: any) => mat.dispose());
-    else m.material?.dispose();
-    threeScene.remove(m);
+  for (const child of threeScene.children) {
+    if (child.isLight || child.isGridHelper) continue;
+    toRemove.push(child);
+  }
+  toRemove.forEach((obj: any) => {
+    obj.traverse((node: any) => {
+      if (node.isMesh) {
+        node.geometry?.dispose();
+        if (Array.isArray(node.material)) node.material.forEach((mat: any) => mat.dispose());
+        else node.material?.dispose();
+      }
+    });
+    threeScene.remove(obj);
   });
 
   const loader = new GLTFLoader();
