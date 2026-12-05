@@ -15,7 +15,7 @@ const NETWORKS: Record<string, { label: string; scale: number; desc: string; wei
 };
 
 async function initGPU(): Promise<GPUDevice | null> {
-  if (gpuDevice) return gpuDevice;
+  // Always create a fresh GPU device — destroy() kills the previous one
   const WebSR = (await import('@websr/websr')).default;
   const device = await WebSR.initWebGPU();
   if (!device) return null;
@@ -43,8 +43,6 @@ async function processVideo(file: File) {
 
   try {
     const WebSR = (await import('@websr/websr')).default;
-    const gpu = await initGPU();
-    if (!gpu) throw new Error('WebGPU not supported in this browser');
 
     const networkKey = state.upscalerNetwork;
     const networkInfo = NETWORKS[networkKey];
@@ -80,12 +78,15 @@ async function processVideo(file: File) {
     canvas.width = outW;
     canvas.height = outH;
 
-    // Init WebSR
-    if (websr) websr.destroy();
+    // Init WebSR — fresh GPU device each run
+    if (websr) { await websr.destroy(); websr = null; gpuDevice = null; }
+    const freshGpu = await initGPU();
+    if (!freshGpu) throw new Error('WebGPU reinitialization failed');
+
     websr = new WebSR({
       network_name: networkKey as any,
       weights,
-      gpu,
+      gpu: freshGpu,
       canvas,
       resolution: { width: srcW, height: srcH },
     });
@@ -171,8 +172,6 @@ async function processImage(file: File) {
 
   try {
     const WebSR = (await import('@websr/websr')).default;
-    const gpu = await initGPU();
-    if (!gpu) throw new Error('WebGPU not supported in this browser');
 
     const networkKey = state.upscalerNetwork;
     const networkInfo = NETWORKS[networkKey];
@@ -193,11 +192,14 @@ async function processImage(file: File) {
     canvas.width = img.naturalWidth * scale;
     canvas.height = img.naturalHeight * scale;
 
-    if (websr) websr.destroy();
+    if (websr) { await websr.destroy(); websr = null; gpuDevice = null; }
+    const freshGpu = await initGPU();
+    if (!freshGpu) throw new Error('WebGPU reinitialization failed');
+
     websr = new WebSR({
       network_name: networkKey as any,
       weights,
-      gpu,
+      gpu: freshGpu,
       canvas,
     });
 
@@ -210,8 +212,14 @@ async function processImage(file: File) {
       if (progressEl) progressEl.style.width = `${state.upscalerProgress}%`;
     });
 
+    // Read pixels from WebGPU canvas before it's lost
+    const readCanvas = document.createElement('canvas');
+    readCanvas.width = canvas.width;
+    readCanvas.height = canvas.height;
+    const ctx2d = readCanvas.getContext('2d')!;
+    ctx2d.drawImage(canvas, 0, 0);
     const blob = await new Promise<Blob>((resolve) => {
-      canvas.toBlob((b) => resolve(b!), 'image/png');
+      readCanvas.toBlob((b) => resolve(b!), 'image/png');
     });
 
     if (state.upscalerOutputUrl) URL.revokeObjectURL(state.upscalerOutputUrl);
