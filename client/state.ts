@@ -55,6 +55,8 @@ export interface AppState {
   formaRunning: boolean;
   formaExportReady: boolean;
   formaView: string;
+  formaPrompt: string;
+  formaGenerating: boolean;
 }
 
 export const DEFAULT_SERVERS: ServerConfig[] = [
@@ -105,13 +107,15 @@ if (results.length > 0) {
   formaRunning: false,
   formaExportReady: false,
   formaView: 'quad',
+  formaPrompt: '',
+  formaGenerating: false,
 };
 
 export let renderApp: () => void = () => {};
 export function setRenderer(fn: () => void) {
   renderApp = () => {
     // Skip full re-renders while streaming code into the editor
-    if (state.sandboxGenerating) return;
+    if (state.sandboxGenerating || state.formaGenerating) return;
     fn();
   };
 }

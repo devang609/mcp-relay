@@ -1,12 +1,17 @@
 import { state, escapeHtml, renderApp } from '../state.js';
+import { isModelLoaded, resetChat, generateCompletionStream } from '../model/webllm-engine.js';
+import { cloudCompletion, CLOUD_PROVIDERS } from '../model/cloud-provider.js';
+import { getConfig } from '../store/index.js';
 
 type FormaEngine = import('forma-3d').FormaEngine;
 type FormaSession = import('forma-3d').FormaSession;
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
 let engine: FormaEngine | null = null;
 let session: FormaSession | null = null;
 let loading = false;
 let loadError = '';
+let formaSpec: string | null = null;
 
 async function ensureEngine(): Promise<FormaEngine> {
   if (engine) return engine;
@@ -32,6 +37,112 @@ async function ensureEngine(): Promise<FormaEngine> {
 function getSession(): FormaSession {
   if (!session) throw new Error('No Forma session');
   return session;
+}
+
+async function getFormaSpec(): Promise<string> {
+  if (formaSpec) return formaSpec;
+  const eng = await ensureEngine();
+  formaSpec = eng.spec({ dialect: 'pipe' });
+  return formaSpec;
+}
+
+function buildFormaPrompt(userPrompt: string, spec: string): ChatMessage[] {
+  return [
+    {
+      role: 'system' as const,
+      content: `You are a 3D modeling assistant that writes Forma-Pipe scripts. Forma-Pipe is a declarative language for creating 3D polyhedral models.
+
+Here is the complete Forma-Pipe language reference:
+${spec}
+
+RULES:
+- Output ONLY valid Forma-Pipe code. No markdown fences, no explanations, no comments.
+- Use the pipe syntax: primitive | operation | operation
+- Common primitives: box(w,h,d), cyl(r,h), sphere(r), gear(teeth, module=m, h=h, bore=r)
+- Common operations: cut(shape), add(shape), bevel("selector", radius), shell(thickness, "face"), mat("name", color=(r,g,b))
+- Use at=[(x,y,z), ...] for positioning cuts/adds at multiple locations
+- Assign parts with: name = expression
+- Keep scripts concise and correct
+
+Example user request: "a plate with 4 bolt holes"
+Example output:
+plate = box(6, 4, 0.3)
+  | cut(cyl(0.3, 1), at=[(-2,-1,0), (-2,1,0), (2,-1,0), (2,1,0)])`
+    },
+    { role: 'user' as const, content: userPrompt },
+  ];
+}
+
+function stripCodeFences(code: string): string {
+  let c = code.trim();
+  if (c.startsWith('```')) {
+    const firstNewline = c.indexOf('\n');
+    if (firstNewline !== -1) c = c.slice(firstNewline + 1);
+  }
+  if (c.endsWith('```')) {
+    c = c.slice(0, c.lastIndexOf('```'));
+  }
+  return c.trim();
+}
+
+async function generateFormaCode(prompt: string) {
+  state.formaCode = '';
+  state.formaOutput = '';
+  state.formaPreviewUrl = '';
+  state.formaExportReady = false;
+  state.formaGenerating = true;
+
+  // Force one render, then block re-renders during streaming
+  state.formaGenerating = false;
+  renderApp();
+  state.formaGenerating = true;
+
+  const genBtn = document.getElementById('forma-generate-btn') as HTMLButtonElement;
+  const runBtn = document.getElementById('forma-run-btn') as HTMLButtonElement;
+  const editor = document.getElementById('forma-editor') as HTMLTextAreaElement;
+  if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Generating...'; }
+  if (runBtn) runBtn.disabled = true;
+  if (editor) { editor.value = ''; editor.readOnly = true; }
+
+  try {
+    const spec = await getFormaSpec();
+    const messages = buildFormaPrompt(prompt, spec);
+
+    const onToken = (token: string) => {
+      state.formaCode += token;
+      const editor = document.getElementById('forma-editor') as HTMLTextAreaElement;
+      if (editor) {
+        editor.value = state.formaCode;
+        editor.scrollTop = editor.scrollHeight;
+      }
+    };
+
+    if (isModelLoaded()) {
+      await resetChat();
+      await generateCompletionStream(messages as any, onToken, { temperature: 0.2, maxTokens: 2048 });
+    } else {
+      const cloudKey = await getConfig('cloudApiKey') as string | undefined;
+      const providerId = await getConfig('cloudProvider') as string | undefined;
+      if (!cloudKey) throw new Error('No model loaded and no cloud API key configured');
+      const provider = CLOUD_PROVIDERS.find(p => p.id === providerId) || CLOUD_PROVIDERS[0];
+      await cloudCompletion(cloudKey, provider, messages as any, {
+        temperature: 0.2,
+        maxTokens: 2048,
+        onToken,
+      });
+    }
+
+    state.formaCode = stripCodeFences(state.formaCode);
+    state.formaGenerating = false;
+    renderApp();
+
+    // Auto-build after generation
+    await runEval();
+  } catch (err) {
+    state.formaGenerating = false;
+    state.formaOutput = `Generation error: ${err instanceof Error ? err.message : String(err)}`;
+    renderApp();
+  }
 }
 
 async function runEval() {
@@ -152,6 +263,17 @@ export function renderForma(): string {
       <div style="display:flex; gap:16px; flex:1; min-height:0;">
         <!-- Editor -->
         <div style="flex:1; display:flex; flex-direction:column; min-width:0;">
+          <div class="card" style="flex-shrink:0;">
+            <div class="card-header">
+              <span class="card-title">AI Prompt</span>
+              <span style="font-size:11px; color:var(--text-muted);">${isModelLoaded() ? 'Local LLM' : 'Cloud API'}</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <input id="forma-prompt" class="input-field" type="text" placeholder="Describe a 3D model... e.g. a gear with 20 teeth" value="${escapeHtml(state.formaPrompt)}" ${state.formaGenerating ? 'disabled' : ''} style="flex:1;" />
+              <button class="btn btn-primary btn-sm" id="forma-generate-btn" ${state.formaGenerating || (!isModelLoaded() && !state.cloudMode) ? 'disabled' : ''}>${state.formaGenerating ? 'Generating...' : 'Generate'}</button>
+            </div>
+            ${!isModelLoaded() && !state.cloudMode ? '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Load a model or configure a cloud API key to use AI generation</div>' : ''}
+          </div>
           <div class="card" style="flex:1; display:flex; flex-direction:column;">
             <div class="card-header">
               <span class="card-title">Forma-Pipe Editor</span>
@@ -248,6 +370,23 @@ export function attachFormaEvents() {
       renderApp();
     }
     templateSelect.value = '';
+  });
+
+  const promptInput = document.getElementById('forma-prompt') as HTMLInputElement;
+  promptInput?.addEventListener('input', () => {
+    state.formaPrompt = promptInput.value;
+  });
+  promptInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !state.formaGenerating) {
+      e.preventDefault();
+      const prompt = state.formaPrompt.trim();
+      if (prompt) generateFormaCode(prompt);
+    }
+  });
+
+  document.getElementById('forma-generate-btn')?.addEventListener('click', () => {
+    const prompt = state.formaPrompt.trim();
+    if (prompt) generateFormaCode(prompt);
   });
 
   document.getElementById('forma-run-btn')?.addEventListener('click', () => runEval());
