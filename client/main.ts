@@ -12,6 +12,7 @@ import { renderSandbox, attachSandboxEvents } from './tabs/sandbox.js';
 import { renderDashboard, attachDashboardEvents } from './tabs/dashboard.js';
 import { renderKnowledge, attachKnowledgeEvents } from './tabs/knowledge.js';
 import { renderApi, attachApiEvents } from './tabs/api.js';
+import { renderForma, attachFormaEvents } from './tabs/forma.js';
 
 function renderCompat(): string {
   const compat = checkBrowserCompat();
@@ -39,6 +40,7 @@ function renderHeader(): string {
         <button class="nav-tab ${state.view === 'dashboard' ? 'active' : ''}" data-view="dashboard">Dashboard</button>
         <button class="nav-tab ${state.view === 'knowledge' ? 'active' : ''}" data-view="knowledge">Knowledge</button>
         <button class="nav-tab ${state.view === 'api' ? 'active' : ''}" data-view="api">API</button>
+        <button class="nav-tab ${state.view === 'forma' ? 'active' : ''}" data-view="forma">Forma 3D</button>
       </nav>
     </header>
   `;
@@ -57,6 +59,7 @@ function render() {
         ${state.view === 'dashboard' ? renderDashboard() : ''}
         ${state.view === 'knowledge' ? renderKnowledge() : ''}
         ${state.view === 'api' ? renderApi() : ''}
+        ${state.view === 'forma' ? renderForma() : ''}
       </div>
       <div class="side-panel">
         ${renderModelCard()}
@@ -87,6 +90,7 @@ function attachEvents() {
   if (state.view === 'dashboard') attachDashboardEvents();
   if (state.view === 'knowledge') attachKnowledgeEvents();
   if (state.view === 'api') attachApiEvents();
+  if (state.view === 'forma') attachFormaEvents();
 
   // Sidebar: add server button
   document.getElementById('btn-add-server')?.addEventListener('click', () => {

@@ -20,7 +20,7 @@ export interface ChatMessage {
 }
 
 export interface AppState {
-  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard' | 'knowledge' | 'api';
+  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard' | 'knowledge' | 'api' | 'forma';
   gpuCaps: import('./model/webgpu-detect.js').GPUCapabilities | null;
   modelStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelProgress: ModelLoadProgress | null;
@@ -48,6 +48,13 @@ export interface AppState {
   sandboxPrompt: string;
   sandboxGenerating: boolean;
   sandboxFiles: Array<{ name: string; content: string; type: string }>;
+  // Forma tab state
+  formaCode: string;
+  formaOutput: string;
+  formaPreviewUrl: string;
+  formaRunning: boolean;
+  formaExportReady: boolean;
+  formaView: string;
 }
 
 export const DEFAULT_SERVERS: ServerConfig[] = [
@@ -92,6 +99,12 @@ if (results.length > 0) {
   sandboxPrompt: '',
   sandboxGenerating: false,
   sandboxFiles: [],
+  formaCode: `box(2, 1, 0.5)`,
+  formaOutput: '',
+  formaPreviewUrl: '',
+  formaRunning: false,
+  formaExportReady: false,
+  formaView: 'quad',
 };
 
 export let renderApp: () => void = () => {};
