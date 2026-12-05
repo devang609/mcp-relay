@@ -398,20 +398,14 @@ export function renderUpscaler(): string {
 }
 
 async function snatchGPU() {
-  if (state.gpuLocked) return;
   if (isModelLoaded()) {
-    state.gpuLocked = true;
-    renderApp();
     await unloadModel();
   }
-  state.gpuLocked = true;
 
   // Auto-select fastest network for integrated/low-end GPUs (< 4GB VRAM)
   if (state.gpuCaps && state.gpuCaps.estimatedVRAM < 4096 && state.upscalerNetwork !== 'websr/cnn-xs') {
     state.upscalerNetwork = 'websr/cnn-xs';
   }
-
-  renderApp();
 }
 
 export function attachUpscalerEvents() {

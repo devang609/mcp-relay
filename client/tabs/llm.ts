@@ -245,7 +245,12 @@ export function attachLLMEvents() {
   });
 
   document.getElementById('btn-setup')?.addEventListener('click', () => {
-    document.querySelector('.side-panel')?.scrollTo({ top: 0, behavior: 'smooth' });
+    const sidePanel = document.querySelector('.side-panel') as HTMLElement;
+    if (sidePanel) {
+      sidePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      sidePanel.style.outline = '2px solid rgba(59, 130, 246, 0.3)';
+      setTimeout(() => { sidePanel.style.outline = ''; }, 2000);
+    }
   });
 
   const messagesEl = document.getElementById('chat-messages');

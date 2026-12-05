@@ -79,7 +79,7 @@ export function renderMCP(): string {
                 <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(s.url)}</div>
               </div>
               <div style="display:flex; gap:8px; align-items:center;">
-                <div class="toggle ${s.enabled ? 'active' : ''}" data-toggle-server="${s.url}"></div>
+                <div class="toggle ${s.enabled ? 'active' : ''}" data-toggle-server="${s.url}" role="switch" aria-checked="${s.enabled}" aria-label="${s.enabled ? 'Disable' : 'Enable'} ${escapeHtml(s.name)}" tabindex="0"></div>
                 <button class="btn btn-sm" data-remove-server="${s.url}" style="color:var(--error);">Remove</button>
               </div>
             </div>
@@ -92,7 +92,7 @@ export function renderMCP(): string {
           </div>
           <input class="input-field" id="mcp-tool-search" placeholder="Search tools..." value="${escapeHtml(state.mcpToolSearch)}" style="font-size:12px; margin-bottom:8px;" />
           <div style="display:flex; flex-direction:column; gap:4px; max-height:400px; overflow-y:auto;">
-            ${tools.length === 0 ? '<div style="font-size:12px; color:var(--text-muted); padding:8px;">No tools found. Connect an MCP server first.</div>' : ''}
+            ${tools.length === 0 ? `<div style="font-size:12px; color:var(--text-muted); padding:8px;">${!serverAvailable && state.servers.length > 0 ? 'Tools require the backend server. Servers are listed but tools can\'t be discovered in static mode.' : 'No tools found. Connect an MCP server first.'}</div>` : ''}
             ${tools.map(t => `
               <div class="tool-catalog-item ${state.mcpSelectedTool === t.name ? 'selected' : ''}" data-select-tool="${escapeHtml(t.name)}" style="padding:8px 10px; border-radius:var(--radius); background:${state.mcpSelectedTool === t.name ? 'var(--accent-bg)' : 'var(--bg-tertiary)'}; border:1px solid ${state.mcpSelectedTool === t.name ? 'var(--accent)' : 'var(--border)'}; cursor:pointer; font-size:12px;">
                 <div style="font-weight:500; color:var(--text-primary);">${escapeHtml(t.name)}</div>
@@ -162,7 +162,15 @@ export function attachMCPEvents() {
     const keyInput = document.getElementById('server-key-input') as HTMLInputElement;
     const nameInput = document.getElementById('server-name-input') as HTMLInputElement;
 
-    if (!urlInput?.value) return;
+    if (!urlInput?.value?.trim()) {
+      showConnectStatus('Server URL is required', true);
+      return;
+    }
+
+    try { new URL(urlInput.value.trim()); } catch {
+      showConnectStatus('Invalid URL format', true);
+      return;
+    }
 
     const url = urlInput.value.trim();
     const apiKey = keyInput?.value?.trim() || undefined;

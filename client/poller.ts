@@ -12,6 +12,12 @@ let serverProbed = false;
 export async function probeServer(): Promise<boolean> {
   if (serverProbed) return serverAvailable;
   serverProbed = true;
+  // Static deployments (Embarko, Vercel) have no backend — skip the probe
+  const host = window.location.hostname;
+  if (host.endsWith('.embarko.app') || host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) {
+    serverAvailable = false;
+    return false;
+  }
   try {
     const res = await fetch('/api/catalog/all-schemas', { method: 'HEAD' });
     serverAvailable = res.ok;
