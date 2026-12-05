@@ -382,7 +382,20 @@ export function renderUpscaler(): string {
   `;
 }
 
+async function snatchGPU() {
+  if (state.gpuLocked) return;
+  if (isModelLoaded()) {
+    state.gpuLocked = true;
+    renderApp();
+    await unloadModel();
+  }
+  state.gpuLocked = true;
+  renderApp();
+}
+
 export function attachUpscalerEvents() {
+  snatchGPU();
+
   const dropzone = document.getElementById('upscaler-dropzone');
   const fileInput = document.getElementById('upscaler-file-input') as HTMLInputElement;
   const isProcessing = state.upscalerStatus === 'processing' || state.upscalerStatus === 'loading';
