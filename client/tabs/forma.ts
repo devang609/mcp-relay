@@ -321,8 +321,9 @@ async function runEval() {
   renderApp();
 
   try {
-    await ensureEngine();
-    const s = getSession();
+    const eng = await ensureEngine();
+    session = eng.createSession();
+    const s = session;
     const obs = s.eval(code, { dialect: 'pipe', strict: true });
 
     state.formaOutput = obs.text;
