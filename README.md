@@ -72,6 +72,21 @@ Browser                          Server (Node/Fastify)
 - No accounts, no server-side user data
 - Dashboard numbers are aggregate and anonymous
 
+## Special Thanks
+
+This project stands on the shoulders of incredible open-source work:
+
+- **[LiteRT-LM](https://github.com/nicfv/litert-lm)** — WebGPU-accelerated local LLM inference that powers on-device chat
+- **[WebLLM](https://github.com/mlc-ai/web-llm)** — the original local inference engine that got this project running in the browser
+- **[Transformers.js](https://github.com/huggingface/transformers.js)** — client-side embeddings for the knowledge base semantic search
+- **[WebGPU](https://www.w3.org/TR/webgpu/)** — the browser API that makes GPU-accelerated inference possible without a server
+- **[QuickJS](https://bellard.org/quickjs/) / [quickjs-emscripten](https://github.com/nicolo-ribaudo/quickjs-emscripten)** — the WASM sandbox where agent-generated code runs safely
+- **[Fastify](https://fastify.dev/)** — fast, low-overhead server framework
+- **[sql.js](https://github.com/sql-js/sql.js)** — SQLite compiled to WASM for in-browser tool catalog
+- **[Vite](https://vite.dev/)** — build tooling and dev server
+- **[Qwen2.5-Coder](https://github.com/QwenLM/Qwen2.5-Coder)** — the default local model family for code generation
+- **[Forma](https://github.com/wrong-nebula/forma)** — headless 3D modeling engine via WASM (upcoming integration)
+
 ## License
 
 MIT
