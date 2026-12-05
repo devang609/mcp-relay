@@ -13,6 +13,7 @@ import { renderDashboard, attachDashboardEvents } from './tabs/dashboard.js';
 import { renderKnowledge, attachKnowledgeEvents } from './tabs/knowledge.js';
 import { renderApi, attachApiEvents } from './tabs/api.js';
 import { renderForma, attachFormaEvents } from './tabs/forma.js';
+import { renderUpscaler, attachUpscalerEvents } from './tabs/upscaler.js';
 
 function renderCompat(): string {
   const compat = checkBrowserCompat();
@@ -34,13 +35,14 @@ function renderHeader(): string {
         <span class="header-badge">MCP Relay</span>
       </div>
       <nav class="header-nav">
-        <button class="nav-tab ${state.view === 'llm' ? 'active' : ''}" data-view="llm">LLM</button>
-        <button class="nav-tab ${state.view === 'mcp' ? 'active' : ''}" data-view="mcp">MCP</button>
-        <button class="nav-tab ${state.view === 'sandbox' ? 'active' : ''}" data-view="sandbox">Sandbox</button>
-        <button class="nav-tab ${state.view === 'dashboard' ? 'active' : ''}" data-view="dashboard">Dashboard</button>
-        <button class="nav-tab ${state.view === 'knowledge' ? 'active' : ''}" data-view="knowledge">Knowledge</button>
-        <button class="nav-tab ${state.view === 'api' ? 'active' : ''}" data-view="api">API</button>
-        <button class="nav-tab ${state.view === 'forma' ? 'active' : ''}" data-view="forma">Forma 3D</button>
+        <button class="nav-tab ${state.view === 'llm' ? 'active' : ''}" data-view="llm" ${state.gpuLocked && state.view !== 'llm' ? 'disabled' : ''}>LLM</button>
+        <button class="nav-tab ${state.view === 'mcp' ? 'active' : ''}" data-view="mcp" ${state.gpuLocked && state.view !== 'mcp' ? 'disabled' : ''}>MCP</button>
+        <button class="nav-tab ${state.view === 'sandbox' ? 'active' : ''}" data-view="sandbox" ${state.gpuLocked && state.view !== 'sandbox' ? 'disabled' : ''}>Sandbox</button>
+        <button class="nav-tab ${state.view === 'dashboard' ? 'active' : ''}" data-view="dashboard" ${state.gpuLocked && state.view !== 'dashboard' ? 'disabled' : ''}>Dashboard</button>
+        <button class="nav-tab ${state.view === 'knowledge' ? 'active' : ''}" data-view="knowledge" ${state.gpuLocked && state.view !== 'knowledge' ? 'disabled' : ''}>Knowledge</button>
+        <button class="nav-tab ${state.view === 'api' ? 'active' : ''}" data-view="api" ${state.gpuLocked && state.view !== 'api' ? 'disabled' : ''}>API</button>
+        <button class="nav-tab ${state.view === 'forma' ? 'active' : ''}" data-view="forma" ${state.gpuLocked && state.view !== 'forma' ? 'disabled' : ''}>Forma 3D</button>
+        <button class="nav-tab ${state.view === 'upscaler' ? 'active' : ''}" data-view="upscaler">Upscaler</button>
       </nav>
     </header>
   `;
@@ -60,6 +62,7 @@ function render() {
         ${state.view === 'knowledge' ? renderKnowledge() : ''}
         ${state.view === 'api' ? renderApi() : ''}
         ${state.view === 'forma' ? renderForma() : ''}
+        ${state.view === 'upscaler' ? renderUpscaler() : ''}
       </div>
       <div class="side-panel">
         ${renderModelCard()}
@@ -78,6 +81,7 @@ function attachEvents() {
   // Navigation
   document.querySelectorAll('.nav-tab').forEach(tab => {
     tab.addEventListener('click', () => {
+      if ((tab as HTMLButtonElement).disabled) return;
       state.view = (tab as HTMLElement).dataset.view as typeof state.view;
       render();
     });
@@ -91,6 +95,7 @@ function attachEvents() {
   if (state.view === 'knowledge') attachKnowledgeEvents();
   if (state.view === 'api') attachApiEvents();
   if (state.view === 'forma') attachFormaEvents();
+  if (state.view === 'upscaler') attachUpscalerEvents();
 
   // Sidebar: add server button
   document.getElementById('btn-add-server')?.addEventListener('click', () => {

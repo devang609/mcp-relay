@@ -20,7 +20,7 @@ export interface ChatMessage {
 }
 
 export interface AppState {
-  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard' | 'knowledge' | 'api' | 'forma';
+  view: 'llm' | 'mcp' | 'sandbox' | 'dashboard' | 'knowledge' | 'api' | 'forma' | 'upscaler';
   gpuCaps: import('./model/webgpu-detect.js').GPUCapabilities | null;
   modelStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelProgress: ModelLoadProgress | null;
@@ -58,6 +58,16 @@ export interface AppState {
   formaPrompt: string;
   formaGenerating: boolean;
   forma3dReady: boolean;
+  // Upscaler tab state
+  upscalerStatus: 'idle' | 'loading' | 'processing' | 'done' | 'error';
+  upscalerProgress: number;
+  upscalerFramesDone: number;
+  upscalerFramesTotal: number;
+  upscalerError: string;
+  upscalerNetwork: string;
+  upscalerInputName: string;
+  upscalerOutputUrl: string;
+  gpuLocked: boolean;
 }
 
 export const DEFAULT_SERVERS: ServerConfig[] = [
@@ -111,6 +121,15 @@ if (results.length > 0) {
   formaPrompt: '',
   formaGenerating: false,
   forma3dReady: false,
+  upscalerStatus: 'idle',
+  upscalerProgress: 0,
+  upscalerFramesDone: 0,
+  upscalerFramesTotal: 0,
+  upscalerError: '',
+  upscalerNetwork: 'websr/cnn-m',
+  upscalerInputName: '',
+  upscalerOutputUrl: '',
+  gpuLocked: false,
 };
 
 export let renderApp: () => void = () => {};

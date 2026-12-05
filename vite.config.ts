@@ -21,6 +21,7 @@ export default defineConfig({
       '@jitl/quickjs-wasmfile-release-sync',
       '@jitl/quickjs-wasmfile-release-asyncify',
       'forma-3d',
+      '@websr/websr',
     ],
   },
 });
