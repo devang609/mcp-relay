@@ -8,3 +8,6 @@ dist/
 Thumbs.db
 deploy.tar.gz
 .claude/
+
+.vercel
+.env*

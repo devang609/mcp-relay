@@ -421,7 +421,7 @@ const TEMPLATES: Record<string, string> = {
   | cut(cyl(0.25, 1), at=[(-1.4,-0.5,0), (-1.4,0.5,0), (1.4,-0.5,0), (1.4,0.5,0)])`,
   'Gear': 'gear(20, module=0.5, h=0.3, bore=0.4)',
   'Beveled Box': 'box(2, 2, 1) | bevel("all", 0.15)',
-  'Shell': 'box(3, 2, 1.5) | shell(0.1, "top")',
+  'Shell': 'box(3, 2, 1.5) | shell(0.1, true)',
 };
 
 export function renderForma(): string {
@@ -466,7 +466,7 @@ export function renderForma(): string {
                     `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
                   ).join('')}
                 </select>
-                <button class="btn btn-primary btn-sm" id="forma-run-btn" ${busy ? 'disabled' : ''}>${state.formaRunning ? 'Running...' : 'Build'}</button>
+                <button class="btn btn-primary btn-sm" id="forma-run-btn" ${busy ? 'disabled' : ''}>${loading ? 'Loading Engine...' : state.formaRunning ? 'Building...' : 'Build'}</button>
               </div>
             </div>
             <textarea id="forma-editor" class="sandbox-editor" spellcheck="false" ${busy ? 'readonly' : ''}>${escapeHtml(state.formaCode)}</textarea>
@@ -557,6 +557,7 @@ export function attachFormaEvents() {
     if (name && TEMPLATES[name]) {
       state.formaCode = TEMPLATES[name];
       renderApp();
+      runEval();
     }
     templateSelect.value = '';
   });
