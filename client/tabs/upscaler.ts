@@ -14,8 +14,23 @@ const NETWORKS: Record<string, { label: string; scale: number; desc: string; wei
   'realesrgan/x4v3':  { label: 'Real-ESRGAN 4×',     scale: 4, desc: '64-channel, heaviest, best quality',       weightsUrl: 'https://cdn.jsdelivr.net/gh/sb2702/websr@v0.1.0/weights/realesrgan/x4v3.bin', format: 'bin' },
 };
 
+const WEIGHTS_CACHE = 'websr-weights';
+
+async function cachedFetchWeights(url: string): Promise<ArrayBuffer> {
+  try {
+    const cache = await caches.open(WEIGHTS_CACHE);
+    const cached = await cache.match(url);
+    if (cached) return cached.arrayBuffer();
+    const resp = await fetch(url);
+    const buf = resp.clone().arrayBuffer();
+    cache.put(url, resp).catch(() => {});
+    return buf;
+  } catch {
+    return (await fetch(url)).arrayBuffer();
+  }
+}
+
 async function initGPU(): Promise<GPUDevice | null> {
-  // Always create a fresh GPU device — destroy() kills the previous one
   const WebSR = (await import('@websr/websr')).default;
   const device = await WebSR.initWebGPU();
   if (!device) return null;
@@ -49,7 +64,7 @@ async function processVideo(file: File) {
     if (!networkInfo) throw new Error(`Unknown network: ${networkKey}`);
 
     // Fetch weights
-    const weightsBuf = await (await fetch(networkInfo.weightsUrl)).arrayBuffer();
+    const weightsBuf = await cachedFetchWeights(networkInfo.weightsUrl);
     const weights = WebSR.parseBinaryWeights(weightsBuf);
 
     // Create video element to decode
@@ -177,7 +192,7 @@ async function processImage(file: File) {
     const networkInfo = NETWORKS[networkKey];
     if (!networkInfo) throw new Error(`Unknown network: ${networkKey}`);
 
-    const weightsBuf = await (await fetch(networkInfo.weightsUrl)).arrayBuffer();
+    const weightsBuf = await cachedFetchWeights(networkInfo.weightsUrl);
     const weights = WebSR.parseBinaryWeights(weightsBuf);
 
     const img = new Image();
@@ -390,6 +405,12 @@ async function snatchGPU() {
     await unloadModel();
   }
   state.gpuLocked = true;
+
+  // Auto-select fastest network for integrated/low-end GPUs (< 4GB VRAM)
+  if (state.gpuCaps && state.gpuCaps.estimatedVRAM < 4096 && state.upscalerNetwork !== 'websr/cnn-xs') {
+    state.upscalerNetwork = 'websr/cnn-xs';
+  }
+
   renderApp();
 }
 

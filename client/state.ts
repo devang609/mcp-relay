@@ -126,7 +126,7 @@ if (results.length > 0) {
   upscalerFramesDone: 0,
   upscalerFramesTotal: 0,
   upscalerError: '',
-  upscalerNetwork: 'websr/cnn-m',
+  upscalerNetwork: 'websr/cnn-xs',
   upscalerInputName: '',
   upscalerOutputUrl: '',
   gpuLocked: false,

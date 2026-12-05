@@ -280,5 +280,16 @@ export async function unloadLiteRT(): Promise<void> {
     try { await engine.delete(); } catch { /* ok */ }
     engine = null;
     loadedModelId = null;
+
+    // Force GPU memory release — engine.delete() leaves WebGPU buffers
+    // alive until GC.  Requesting (and immediately destroying) a fresh
+    // device makes the adapter reclaim the old one's memory.
+    try {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (adapter) {
+        const tmpDevice = await adapter.requestDevice();
+        tmpDevice.destroy();
+      }
+    } catch { /* best-effort */ }
   }
 }
