@@ -419,15 +419,46 @@ async function handleViewChange(view: string) {
 }
 
 const TEMPLATES: Record<string, string> = {
-  'Box': 'box(2, 1, 0.5)',
-  'Cylinder': 'cyl(1, 2)',
-  'Sphere': 'sphere(1)',
-  'Bolt Flange': `flange = box(4, 2, 0.4)
-  | cut(cyl(0.5, 1))
-  | cut(cyl(0.25, 1), at=[(-1.4,-0.5,0), (-1.4,0.5,0), (1.4,-0.5,0), (1.4,0.5,0)])`,
-  'Gear': 'gear(20, module=0.5, h=0.3, bore=0.4)',
-  'Beveled Box': 'box(2, 2, 1) | bevel("all", 0.15)',
-  'Shell': 'box(3, 2, 1.5) | shell(0.1, true)',
+  'Threaded Bolt': `head = cyl(0.8, 0.4) | bevel("top", 0.05)
+shaft = thread(0.3, 0.5, 1.5)
+add(head, shaft)`,
+  'Gear Train': `g1 = gear(20, module=0.5, h=0.4, bore=0.3)
+g2 = gear(12, module=0.5, h=0.4, bore=0.2) | move(1.6, 0, 0) | rot(0, 0, 15)
+base = box(4, 2, 0.2) | move(0.8, 0, -0.2)
+add(g1, g2)
+add(g1, base)`,
+  'Enclosure': `body = box(4, 3, 2) | shell(0.15, true) | bevel("all", 0.1)
+slot = box(2, 0.3, 1) | move(0, 0, 0.5)
+port = cyl(0.4, 1) | rot(90, 0, 0) | move(0, -1.5, 0.5)
+cut(body, slot)
+cut(body, port)`,
+  'Chess Rook': `base = cyl(1, 0.3) | bevel("top", 0.05)
+stem = cyl(0.6, 2) | move(0, 0, 0.3)
+top = cyl(0.8, 0.5) | move(0, 0, 2.3) | shell(0.15, true)
+notch1 = box(0.2, 2, 0.3) | move(0, 0, 2.5)
+notch2 = box(2, 0.2, 0.3) | move(0, 0, 2.5)
+add(base, stem)
+add(base, top)
+cut(base, notch1)
+cut(base, notch2)`,
+  'Pipe Fitting': `main = hollow_cyl(1, 0.8, 3) | bevel("all", 0.05)
+branch = hollow_cyl(0.6, 0.45, 2) | rot(90, 0, 0) | move(0, 0, 1)
+flange = cyl(1.4, 0.2) | cut(cyl(0.8, 0.5))
+flange2 = cyl(1.4, 0.2) | cut(cyl(0.8, 0.5)) | move(0, 0, 3)
+add(main, branch)
+add(main, flange)
+add(main, flange2)`,
+  'Dice': `body = box(2, 2, 2) | bevel("all", 0.15)
+dot = sphere(0.15)
+cut(body, dot, at=[(0,0,1.01)])
+cut(body, dot, at=[(-0.4,0.4,-1.01), (0.4,-0.4,-1.01)])
+cut(body, dot, at=[(-0.4,1.01,-0.4), (0,1.01,0), (0.4,1.01,0.4)])`,
+  'Castle Tower': `wall = hollow_cyl(2, 1.7, 4)
+merlon = box(0.4, 0.5, 0.4) | move(0, 1.85, 4)
+merlons = merlon | pattern_radial(12, 360)
+floor_slab = cyl(2, 0.15) | move(0, 0, 4)
+add(wall, merlons)
+add(wall, floor_slab)`,
 };
 
 export function renderForma(): string {
