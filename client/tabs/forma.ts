@@ -131,16 +131,16 @@ async function loadGlbIntoScene(glbBytes: Uint8Array) {
       URL.revokeObjectURL(url);
 
       const model = gltf.scene;
-      // Auto-center and scale
+      // Auto-center and scale to fit in a 3-unit box
       const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
-      const scale = maxDim > 0 ? 3 / maxDim : 1;
-      model.scale.setScalar(scale);
-      model.position.sub(center.multiplyScalar(scale));
+      const s = maxDim > 0 ? 3 / maxDim : 1;
+      model.scale.setScalar(s);
+      const scaledCenter = center.clone().multiplyScalar(s);
+      model.position.set(-scaledCenter.x, -scaledCenter.y, -scaledCenter.z);
 
-      // Apply a nicer material if the model has none
       model.traverse((child: any) => {
         if (child.isMesh) {
           if (!child.material || (child.material.color && child.material.color.r === 1 && child.material.color.g === 1 && child.material.color.b === 1)) {
@@ -155,7 +155,7 @@ async function loadGlbIntoScene(glbBytes: Uint8Array) {
 
       threeScene.add(model);
 
-      // Reset camera
+      // Frame camera to fit the model
       if (threeCamera && threeControls) {
         threeCamera.position.set(4, 3, 4);
         threeControls.target.set(0, 0, 0);
@@ -419,46 +419,66 @@ async function handleViewChange(view: string) {
 }
 
 const TEMPLATES: Record<string, string> = {
-  'Threaded Bolt': `head = cyl(0.8, 0.4) | bevel("top", 0.05)
-shaft = thread(0.3, 0.5, 1.5)
-add(head, shaft)`,
-  'Gear Train': `g1 = gear(20, module=0.5, h=0.4, bore=0.3)
-g2 = gear(12, module=0.5, h=0.4, bore=0.2) | move(1.6, 0, 0) | rot(0, 0, 15)
-base = box(4, 2, 0.2) | move(0.8, 0, -0.2)
+  'Threaded Bolt': `head = prism(6, 0.7, 1) | scale(1, 1, 0.35) | bevel("top", 0.03)
+shaft = cyl(0.3, 2.5) | move(0, 0, -2.5)
+tip = cone(0.3, 0, 0.3) | move(0, 0, -2.8)
+add(head, shaft)
+add(head, tip)`,
+  'Gear Train': `g1 = gear(24, module=0.4, h=0.5, bore=0.4)
+axle1 = cyl(0.2, 1) | move(0, 0, -0.25)
+g2 = gear(16, module=0.4, h=0.5, bore=0.3) | move(1.6, 0, 0)
+axle2 = cyl(0.15, 1) | move(1.6, 0, -0.25)
+plate = box(5, 2.5, 0.15) | move(0.8, 0, -0.5) | bevel("all", 0.05)
+add(g1, axle1)
 add(g1, g2)
-add(g1, base)`,
-  'Enclosure': `body = box(4, 3, 2) | shell(0.15, true) | bevel("all", 0.1)
-slot = box(2, 0.3, 1) | move(0, 0, 0.5)
-port = cyl(0.4, 1) | rot(90, 0, 0) | move(0, -1.5, 0.5)
+add(g1, axle2)
+add(g1, plate)`,
+  'Enclosure': `body = box(5, 3.5, 1.5) | shell(0.12, true) | bevel("all", 0.08)
+boss = cyl(0.35, 1.3) | cut(cyl(0.12, 1.5))
+cut(body, boss, at=[(-2,-1.3,0), (-2,1.3,0), (2,-1.3,0), (2,1.3,0)])
+slot = box(1.5, 0.15, 0.8) | move(0, -1.75, 0.3)
+port = cyl(0.3, 0.5) | rot(90, 0, 0) | move(1.5, -1.75, 0.5)
+usb = box(0.5, 0.5, 0.2) | move(-1, -1.75, 0.4)
 cut(body, slot)
-cut(body, port)`,
-  'Chess Rook': `base = cyl(1, 0.3) | bevel("top", 0.05)
-stem = cyl(0.6, 2) | move(0, 0, 0.3)
-top = cyl(0.8, 0.5) | move(0, 0, 2.3) | shell(0.15, true)
-notch1 = box(0.2, 2, 0.3) | move(0, 0, 2.5)
-notch2 = box(2, 0.2, 0.3) | move(0, 0, 2.5)
+cut(body, port)
+cut(body, usb)`,
+  'Chess Rook': `base = cyl(1.2, 0.25) | bevel("all", 0.03)
+collar = cyl(1, 0.15) | move(0, 0, 0.25)
+stem = cyl(0.7, 1.8) | move(0, 0, 0.4)
+rim = cyl(0.9, 0.15) | move(0, 0, 2.2)
+crown = cyl(0.9, 0.5) | move(0, 0, 2.35) | shell(0.12, true)
+notch1 = box(0.15, 2.5, 0.25) | move(0, 0, 2.6)
+notch2 = box(2.5, 0.15, 0.25) | move(0, 0, 2.6)
+add(base, collar)
 add(base, stem)
-add(base, top)
+add(base, rim)
+add(base, crown)
 cut(base, notch1)
 cut(base, notch2)`,
-  'Pipe Fitting': `main = hollow_cyl(1, 0.8, 3) | bevel("all", 0.05)
-branch = hollow_cyl(0.6, 0.45, 2) | rot(90, 0, 0) | move(0, 0, 1)
-flange = cyl(1.4, 0.2) | cut(cyl(0.8, 0.5))
-flange2 = cyl(1.4, 0.2) | cut(cyl(0.8, 0.5)) | move(0, 0, 3)
+  'Pipe Fitting': `main = hollow_cyl(0.8, 0.65, 4) | bevel("all", 0.03)
+branch = hollow_cyl(0.5, 0.38, 1.5) | rot(90, 0, 0) | move(0, 0, 2)
+f1 = cyl(1.1, 0.15) | cut(cyl(0.65, 0.3))
+f1 = f1 | cut(cyl(0.1, 0.3), at=[(0.9,0,0), (-0.9,0,0), (0,0.9,0), (0,-0.9,0)])
+f2 = cyl(1.1, 0.15) | cut(cyl(0.65, 0.3)) | move(0, 0, 4)
+f2 = f2 | cut(cyl(0.1, 0.3), at=[(0.9,0,4), (-0.9,0,4), (0,0.9,4), (0,-0.9,4)])
 add(main, branch)
-add(main, flange)
-add(main, flange2)`,
-  'Dice': `body = box(2, 2, 2) | bevel("all", 0.15)
-dot = sphere(0.15)
-cut(body, dot, at=[(0,0,1.01)])
-cut(body, dot, at=[(-0.4,0.4,-1.01), (0.4,-0.4,-1.01)])
-cut(body, dot, at=[(-0.4,1.01,-0.4), (0,1.01,0), (0.4,1.01,0.4)])`,
-  'Castle Tower': `wall = hollow_cyl(2, 1.7, 4)
-merlon = box(0.4, 0.5, 0.4) | move(0, 1.85, 4)
-merlons = merlon | pattern_radial(12, 360)
-floor_slab = cyl(2, 0.15) | move(0, 0, 4)
-add(wall, merlons)
-add(wall, floor_slab)`,
+add(main, f1)
+add(main, f2)`,
+  'Dice': `body = box(2, 2, 2) | bevel("all", 0.12)
+pip = sphere(0.12)
+cut(body, pip, at=[(0,0,1.01)])
+cut(body, pip, at=[(-0.35,0.35,-1.01), (0.35,-0.35,-1.01)])
+cut(body, pip, at=[(-0.35,1.01,-0.35), (0,1.01,0), (0.35,1.01,0.35)])`,
+  'Castle Tower': `wall = hollow_cyl(2, 1.6, 4)
+m = box(0.4, 0.3, 0.5)
+add(wall, m, at=[(2,0,4), (-2,0,4), (0,2,4), (0,-2,4), (1.4,1.4,4), (-1.4,1.4,4), (1.4,-1.4,4), (-1.4,-1.4,4)])`,
+  'Motor Housing': `body = cyl(1.5, 3) | bevel("all", 0.05)
+shaft = cyl(0.3, 1.5) | move(0, 0, 3)
+mount = box(3.2, 3.2, 0.2) | cut(cyl(1.5, 0.5))
+bolt = cyl(0.15, 0.4)
+cut(mount, bolt, at=[(-1.3,-1.3,0), (-1.3,1.3,0), (1.3,-1.3,0), (1.3,1.3,0)])
+add(body, shaft)
+add(body, mount)`,
 };
 
 export function renderForma(): string {
