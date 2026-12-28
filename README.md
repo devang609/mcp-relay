@@ -35,6 +35,8 @@ Each browser tab generates its own key. Point an agent at `/relay/mcp` and send 
 
 A local run listens on `127.0.0.1`. When `PORT` is set, as hosting platforms do, it listens on `0.0.0.0`; `HOST` overrides either. Anyone who can reach a hosted server can open their own session and use it to call public MCP servers. MCP servers on private or local addresses are blocked.
 
+Memory held per visitor is capped so the server fits in 256 MB: 1 MB of tool lists per tab (32 MB in total), 20 unanswered calls per tab (8 MB of arguments in total), 5 MB per tool response and 8 outgoing requests at a time. `npm start` also caps the Node heap at 128 MB, so memory is reclaimed before the limit is reached.
+
 ## Architecture
 
 ```
@@ -88,7 +90,6 @@ This project stands on the shoulders of incredible open-source work:
 - **[WebGPU](https://www.w3.org/TR/webgpu/)** — the browser API that makes GPU-accelerated inference possible without a server
 - **[QuickJS](https://bellard.org/quickjs/) / [quickjs-emscripten](https://github.com/nicolo-ribaudo/quickjs-emscripten)** — the WASM sandbox where agent-generated code runs safely
 - **[Fastify](https://fastify.dev/)** — fast, low-overhead server framework
-- **[sql.js](https://github.com/sql-js/sql.js)** — SQLite compiled to WASM for in-browser tool catalog
 - **[Vite](https://vite.dev/)** — build tooling and dev server
 - **[Qwen2.5-Coder](https://github.com/QwenLM/Qwen2.5-Coder)** — the default local model family for code generation
 - **[Forma](https://github.com/wrong-nebula/forma)** — headless 3D modeling engine via WASM (upcoming integration)

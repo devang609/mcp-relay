@@ -1,4 +1,5 @@
-import { safePost } from './safe-fetch.js';
+import { safePost, type SafeResponse } from './safe-fetch.js';
+import { MAX_CATALOG_BYTES } from './sessions.js';
 import type { ToolSchema, ToolCatalogEntry } from '../shared/types.js';
 
 export async function fetchTools(serverUrl: string, apiKey?: string): Promise<ToolSchema[]> {
@@ -11,6 +12,7 @@ export async function fetchTools(serverUrl: string, apiKey?: string): Promise<To
   }
 
   const response = await safePost(serverUrl, {
+    maxBytes: MAX_CATALOG_BYTES,
     headers,
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -49,7 +51,7 @@ export async function fetchTools(serverUrl: string, apiKey?: string): Promise<To
   }));
 }
 
-async function parseSSEResponse(response: Response): Promise<any> {
+async function parseSSEResponse(response: SafeResponse): Promise<any> {
   const text = await response.text();
   const events = text.split('\n\n').filter(Boolean);
   for (const evt of events) {

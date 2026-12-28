@@ -8,6 +8,10 @@ import { BlockList, isIP, type LookupFunction } from 'net';
 const MAX_REDIRECTS = 3;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
+// Responses are buffered whole, so the number in flight bounds the memory they take
+const MAX_ACTIVE = 8;
+const MAX_WAITING = 100;
+const MAX_WAITING_BYTES = 8 * 1024 * 1024;
 
 const blocked = new BlockList();
 for (const [net, prefix] of [
@@ -23,6 +27,44 @@ export class BlockedUrlError extends Error {
   constructor() {
     super('Blocked URL: only public http(s) addresses are allowed');
   }
+}
+
+export class BusyError extends Error {
+  constructor() {
+    super('The server is busy. Try again shortly.');
+  }
+}
+
+export class TimeoutError extends Error {
+  constructor() {
+    super(`MCP server timed out after ${TIMEOUT_MS / 1000}s`);
+  }
+}
+
+let active = 0;
+let waitingBytes = 0;
+const waiting: Array<() => void> = [];
+
+async function acquireSlot(bytes: number): Promise<void> {
+  if (active < MAX_ACTIVE) {
+    active++;
+    return;
+  }
+  if (waiting.length >= MAX_WAITING || waitingBytes + bytes > MAX_WAITING_BYTES) throw new BusyError();
+  waitingBytes += bytes;
+  // The finishing request hands its slot straight over, so `active` stays the same
+  await new Promise<void>(resolve => waiting.push(resolve));
+  waitingBytes -= bytes;
+}
+
+function releaseSlot() {
+  const next = waiting.shift();
+  if (next) next();
+  else active--;
+}
+
+export function outboundStats() {
+  return { inflight: active, queued: waiting.length, maxInflight: MAX_ACTIVE };
 }
 
 export function isBlockedAddress(address: string): boolean {
@@ -56,13 +98,23 @@ const guardedLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
+// Not a fetch Response: that would copy the body again, and bodies can be several MB
+export interface SafeResponse {
+  ok: boolean;
+  status: number;
+  headers: Headers;
+  body: Buffer;
+  text(): Promise<string>;
+  json(): Promise<any>;
+}
+
 interface Init {
   headers: Record<string, string>;
   body: string;
-  signal?: AbortSignal;
+  maxBytes?: number;
 }
 
-function send(url: URL, { headers, body, signal }: Init): Promise<Response> {
+function send(url: URL, { headers, body, maxBytes = MAX_BODY_BYTES }: Init, signal: AbortSignal): Promise<SafeResponse> {
   const lib = url.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const req = lib.request(url, {
@@ -70,13 +122,13 @@ function send(url: URL, { headers, body, signal }: Init): Promise<Response> {
       headers: { ...headers, 'Content-Length': String(Buffer.byteLength(body)) },
       lookup: guardedLookup,
       agent: false,
-      signal: signal ?? AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     }, res => {
       const chunks: Buffer[] = [];
       let size = 0;
       res.on('data', (chunk: Buffer) => {
         size += chunk.length;
-        if (size > MAX_BODY_BYTES) req.destroy(new Error('MCP response too large'));
+        if (size > maxBytes) req.destroy(new Error('MCP response too large'));
         else chunks.push(chunk);
       });
       res.on('error', reject);
@@ -86,8 +138,16 @@ function send(url: URL, { headers, body, signal }: Init): Promise<Response> {
           if (value !== undefined) responseHeaders.set(name, String(value));
         }
         const status = res.statusCode ?? 502;
-        const empty = status === 204 || status === 205 || status === 304;
-        resolve(new Response(empty ? null : Buffer.concat(chunks), { status, headers: responseHeaders }));
+        const body = Buffer.concat(chunks);
+        chunks.length = 0;
+        resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          headers: responseHeaders,
+          body,
+          text: async () => body.toString(),
+          json: async () => JSON.parse(body.toString()),
+        });
       });
     });
     req.on('error', reject);
@@ -95,11 +155,24 @@ function send(url: URL, { headers, body, signal }: Init): Promise<Response> {
   });
 }
 
-export async function safePost(rawUrl: string, init: Init): Promise<Response> {
-  let url = assertAllowedUrl(rawUrl);
+export async function safePost(rawUrl: string, init: Init): Promise<SafeResponse> {
+  const url = assertAllowedUrl(rawUrl);
+  await acquireSlot(Buffer.byteLength(init.body));
+  // Starts once the request has a slot, and covers its redirects
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  try {
+    return await follow(url, init, signal);
+  } catch (err) {
+    throw signal.aborted ? new TimeoutError() : err;
+  } finally {
+    releaseSlot();
+  }
+}
+
+async function follow(url: URL, init: Init, signal: AbortSignal): Promise<SafeResponse> {
   let headers = init.headers;
   for (let hop = 0; ; hop++) {
-    const response = await send(url, { ...init, headers });
+    const response = await send(url, { ...init, headers }, signal);
     const location = response.headers.get('location');
     // Only 307/308 preserve the POST body.
     if ((response.status !== 307 && response.status !== 308) || !location) return response;

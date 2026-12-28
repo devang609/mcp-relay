@@ -3,19 +3,20 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { ensureDb, closeDb } from './db.js';
 import { registerProxyRoutes } from './proxy.js';
 import { registerRelayRoutes } from './relay.js';
-import { registerCounterRoutes } from './counters.js';
 import { fetchTools, searchTools } from './catalog.js';
-import { enabledTools, findSession, requireSession } from './sessions.js';
+import { enabledTools, findSession, requireSession, storeCatalog, MAX_URL_LENGTH } from './sessions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-await ensureDb();
-
-// Behind a hosting proxy (which sets PORT) rate limits must see the visitor, not the proxy
-const app = Fastify({ logger: true, trustProxy: !!process.env.PORT });
+// Behind a hosting proxy (which sets PORT) rate limits must see the visitor, not the proxy.
+// Embarko has two proxies in front of the app, so two hops are trusted: anything further left in
+// X-Forwarded-For is whatever the client sent.
+const app = Fastify({
+  logger: true,
+  trustProxy: process.env.PORT ? (_address: string, hop: number) => hop < 2 : false,
+});
 
 await app.register(rateLimit, {
   max: 1000,
@@ -32,17 +33,20 @@ app.addHook('preHandler', async (request, reply) => {
 // API routes (after the hook so it applies to them)
 registerProxyRoutes(app);
 registerRelayRoutes(app);
-registerCounterRoutes(app);
 
 // Catalog routes
 app.post('/api/catalog/connect', async (request, reply) => {
   const { serverUrl, apiKey } = request.body as { serverUrl: string; apiKey?: string };
   const session = findSession(request)!;
+  if (typeof serverUrl !== 'string' || serverUrl.length > MAX_URL_LENGTH) {
+    return reply.status(400).send({ error: 'Invalid server URL' });
+  }
 
   try {
     const tools = await fetchTools(serverUrl, apiKey);
     const tokenWeight = JSON.stringify(tools.map(t => t.inputSchema)).length;
-    session.catalogs.set(serverUrl, tools);
+    const full = storeCatalog(session, serverUrl, tools);
+    if (full) return reply.status(413).send({ error: full });
 
     return reply.send({
       toolCount: tools.length,
@@ -107,7 +111,4 @@ try {
   process.exit(1);
 }
 
-process.on('SIGTERM', () => {
-  closeDb();
-  process.exit(0);
-});
+process.on('SIGTERM', () => process.exit(0));

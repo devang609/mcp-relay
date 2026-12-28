@@ -1,10 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { randomUUID } from 'crypto';
-import { enabledTools, openSession, requireSession, type Job } from './sessions.js';
+import { canQueueJob, enabledTools, openSession, requireSession, MAX_SERVERS, MAX_URL_LENGTH, type Job } from './sessions.js';
 
 const CALL_TIMEOUT_MS = 30_000;
 const POLL_WAIT_MS = 25_000;
-const MAX_SERVERS = 30;
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 // Browser-based MCP clients may call from any origin: the bearer key is what protects a session
@@ -17,11 +16,13 @@ function allowAnyOrigin(reply: FastifyReply) {
 export function registerRelayRoutes(app: FastifyInstance) {
   // The tab opens its session and keeps the enabled server list current
   app.post('/api/session', async (request, reply) => {
-    const { serverUrls } = (request.body ?? {}) as { serverUrls?: unknown };
-    if (!Array.isArray(serverUrls) || serverUrls.length > MAX_SERVERS || !serverUrls.every(u => typeof u === 'string')) {
+    const { serverUrls, keepUrls } = (request.body ?? {}) as { serverUrls?: unknown; keepUrls?: unknown };
+    const isUrlList = (list: unknown, max: number): list is string[] =>
+      Array.isArray(list) && list.length <= max && list.every(u => typeof u === 'string' && u.length <= MAX_URL_LENGTH);
+    if (!isUrlList(serverUrls, MAX_SERVERS)) {
       return reply.status(400).send({ error: `serverUrls must be a list of up to ${MAX_SERVERS} URLs` });
     }
-    const outcome = openSession(request, serverUrls);
+    const outcome = openSession(request, serverUrls, isUrlList(keepUrls, 200) ? keepUrls : undefined);
     if (outcome === 'bad-key') return reply.status(401).send({ error: 'Malformed key' });
     if (outcome === 'full') return reply.status(503).send({ error: 'Too many open sessions' });
     return reply.send({ ok: true });
@@ -75,11 +76,16 @@ export function registerRelayRoutes(app: FastifyInstance) {
       if (!enabledTools(session).some(t => t.name === name)) {
         return answer({ error: { code: -32602, message: `Unknown tool: ${name}` } });
       }
+      const bytes = Buffer.byteLength(JSON.stringify(body.params));
+      if (!canQueueJob(session, bytes)) {
+        return answer({ error: { code: -32000, message: 'Too many tool calls in progress. Try again shortly.' } });
+      }
       const outcome = await new Promise<{ result?: unknown; error?: string }>(resolve => {
         const job: Job = {
           id: randomUUID(),
           method: body.method!,
           params: body.params,
+          bytes,
           finish: value => {
             clearTimeout(timer);
             session.claimed.delete(job.id);

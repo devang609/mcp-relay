@@ -45,7 +45,7 @@ export async function registerRelayServers() {
     await apiFetch('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ serverUrls }),
+      body: JSON.stringify({ serverUrls, keepUrls: state.servers.map(s => s.url) }),
     });
   } catch {}
 }

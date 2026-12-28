@@ -156,35 +156,3 @@ export function formatResponse(format: ApiFormat, result: CompletionResult, mode
     case 'gemini': return formatGeminiResponse(result, model);
   }
 }
-
-// ── Example request generators (for the UI) ─────────────────────
-
-export function exampleCurl(format: ApiFormat, baseUrl: string): string {
-  switch (format) {
-    case 'openai':
-      return `curl ${baseUrl}/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer mcprelay" \\
-  -d '{
-    "model": "gemma-4-e2b",
-    "messages": [{"role": "user", "content": "Hello!"}],
-    "temperature": 0.3
-  }'`;
-    case 'anthropic':
-      return `curl ${baseUrl}/v1/messages \\
-  -H "Content-Type: application/json" \\
-  -H "x-api-key: mcprelay" \\
-  -H "anthropic-version: 2023-06-01" \\
-  -d '{
-    "model": "gemma-4-e2b",
-    "max_tokens": 1024,
-    "messages": [{"role": "user", "content": "Hello!"}]
-  }'`;
-    case 'gemini':
-      return `curl "${baseUrl}/v1beta/models/gemma-4-e2b:generateContent?key=mcprelay" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "contents": [{"parts": [{"text": "Hello!"}]}]
-  }'`;
-  }
-}
