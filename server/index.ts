@@ -1,10 +1,10 @@
 import Fastify from 'fastify';
-import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ensureDb, closeDb } from './db.js';
+import { buildGuardConfig, isAllowedRequest } from './guard.js';
 import { registerProxyRoutes } from './proxy.js';
 import { registerRelayRoutes } from './relay.js';
 import { registerCounterRoutes } from './counters.js';
@@ -16,7 +16,20 @@ await ensureDb();
 
 const app = Fastify({ logger: true });
 
-await app.register(cors, { origin: true });
+const port = parseInt(process.env.PORT || '3000');
+// Loopback only by default. Setting HOST exposes the unauthenticated relay to that network.
+const host = process.env.HOST || '127.0.0.1';
+const guard = buildGuardConfig(port, process.env.ALLOWED_ORIGINS);
+
+// No CORS headers: the UI is same-origin and desktop agents don't need them.
+app.addHook('onRequest', async (request, reply) => {
+  const route = request.routeOptions.url || '';
+  if (!route.startsWith('/api/') && !route.startsWith('/relay/')) return;
+  if (!isAllowedRequest(request.headers, guard)) {
+    return reply.status(403).send({ error: 'Forbidden origin or host' });
+  }
+});
+
 await app.register(rateLimit, {
   max: 1000,
   timeWindow: '1 minute',
@@ -106,9 +119,6 @@ if (existing.length === 0) {
     });
   }
 }
-
-const port = parseInt(process.env.PORT || '3000');
-const host = process.env.HOST || '0.0.0.0';
 
 try {
   await app.listen({ port, host });

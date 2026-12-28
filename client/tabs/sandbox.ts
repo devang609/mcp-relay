@@ -67,7 +67,7 @@ export function renderSandbox(): string {
           <input class="input-field" id="sandbox-prompt" placeholder="${hasModel ? 'e.g. Search for documentation tools and create a summary report...' : 'Configure a cloud API key or load a model first'}" value="${escapeHtml(state.sandboxPrompt)}" ${!hasModel || busy ? 'disabled' : ''} style="flex:1;" />
           <button class="btn btn-primary" id="sandbox-generate-btn" ${!hasModel || busy || !state.sandboxPrompt.trim() ? 'disabled' : ''}>${generating ? 'Generating...' : 'Generate'}</button>
         </div>
-        ${!hasModel ? '<div style="font-size:11px; color:var(--warning); margin-top:6px;">Load a model or set a cloud API key in the sidebar to enable code generation.</div>' : ''}
+        ${!hasModel ? '<div style="font-size:11px; color:var(--warning); margin-top:6px;">Code generation needs a model or a cloud API key. <button class="btn btn-sm" data-goto-llm>Set up on LLM tab</button></div>' : ''}
       </div>
 
       <div style="display:flex; gap:16px; flex:1; min-height:0;">
@@ -307,6 +307,8 @@ export function attachSandboxEvents() {
   // Prompt input
   promptInput?.addEventListener('input', () => {
     state.sandboxPrompt = promptInput.value;
+    const generateBtn = document.getElementById('sandbox-generate-btn') as HTMLButtonElement | null;
+    if (generateBtn) generateBtn.disabled = state.modelStatus !== 'ready' || !state.sandboxPrompt.trim();
   });
 
   promptInput?.addEventListener('keydown', (e) => {

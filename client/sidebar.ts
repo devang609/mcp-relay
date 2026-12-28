@@ -1,6 +1,7 @@
 import { state, escapeHtml, formatNumber, formatVRAM } from './state.js';
 import { isModelLoaded, getCurrentModelId } from './model/webllm-engine.js';
 import { CLOUD_PROVIDERS } from './model/cloud-provider.js';
+import { toolServerCache } from './poller.js';
 
 export function renderGPUInfo(): string {
   const caps = state.gpuCaps;
@@ -102,6 +103,7 @@ export function renderModelCard(): string {
           <div style="font-size:12px; color:var(--text-muted);">API Key</div>
           <input class="input-field" type="password" id="cloud-key-input" placeholder="sk-... or gsk_..." style="font-size:12px;" />
           <button class="btn" id="btn-use-cloud" style="font-size:12px;">Update Cloud Key</button>
+          <button class="btn btn-sm" id="btn-remove-key">Remove saved key</button>
           ${state.gpuCaps?.supported ? `
             <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:4px;">
               <button class="btn" id="btn-switch-local" style="font-size:12px;">Switch to Local Model (LiteRT-LM)</button>
@@ -194,9 +196,10 @@ export function renderModelCard(): string {
             <select class="input-field" id="cloud-provider-select" style="margin-bottom:4px;">
               ${CLOUD_PROVIDERS.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
             </select>
-            <input class="input-field" type="password" id="cloud-key-input" placeholder="sk-... or gsk_..." />
+            <input class="input-field" type="password" id="cloud-key-input" placeholder="${state.hasCloudKey ? 'Leave blank to use saved key' : 'sk-... or gsk_...'}" />
           </div>
           <button class="btn" id="btn-use-cloud">Use Cloud Key</button>
+          ${state.hasCloudKey ? '<button class="btn btn-sm" id="btn-remove-key">Remove saved key</button>' : ''}
         </div>
       ` : ''}
     </div>
@@ -228,15 +231,19 @@ export function renderStatsCard(): string {
 }
 
 export function renderServersCard(): string {
-  const serverList = state.servers.filter(s => s.enabled).map(s => `
-    <div class="server-item">
+  const serverList = state.servers.filter(s => s.enabled).map(s => {
+    const count = toolServerCache.get(s.url)?.size ?? 0;
+    const status = count ? `${count} tool${count === 1 ? '' : 's'}` : 'no tools';
+    return `
+    <div class="server-item" title="${escapeHtml(s.url)}">
       <div class="server-info">
-        <div class="status-dot ready"></div>
+        <div class="status-dot ${count ? 'ready' : 'idle'}"></div>
         <span class="server-name">${escapeHtml(s.name)}</span>
       </div>
-      <span class="server-tools">${escapeHtml(s.url.replace(/^https?:\/\//, '').split('/')[0])}</span>
+      <span class="server-tools">${status}</span>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   return `
     <div class="card">

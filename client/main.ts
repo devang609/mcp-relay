@@ -7,7 +7,7 @@ import { getConfig, setConfig, getServers, saveServer, exportConfig, importConfi
 import { probeServer, serverAvailable, refreshToolServerCache, startRelayPolling, registerRelayServers } from './poller.js';
 import { renderModelCard, renderStatsCard, renderServersCard, renderRelayCard } from './sidebar.js';
 import { renderLLM, attachLLMEvents } from './tabs/llm.js';
-import { renderMCP, attachMCPEvents } from './tabs/mcp.js';
+import { renderMCP, attachMCPEvents, reloadSchemas } from './tabs/mcp.js';
 import { renderSandbox, attachSandboxEvents } from './tabs/sandbox.js';
 import { renderDashboard, attachDashboardEvents } from './tabs/dashboard.js';
 import { renderKnowledge, attachKnowledgeEvents } from './tabs/knowledge.js';
@@ -50,6 +50,11 @@ function renderHeader(): string {
 
 function render() {
   const app = document.getElementById('app')!;
+  // Replacing the page drops focus, so note where it was and put it back
+  const focused = document.activeElement as HTMLInputElement | null;
+  const focusId = focused?.id;
+  const selStart = focused?.selectionStart ?? null;
+  const selEnd = focused?.selectionEnd ?? null;
   app.innerHTML = `
     ${renderCompat()}
     ${renderHeader()}
@@ -73,6 +78,12 @@ function render() {
     </div>
   `;
   attachEvents();
+
+  const restored = focusId ? document.getElementById(focusId) as HTMLInputElement | null : null;
+  if (restored) {
+    restored.focus({ preventScroll: true });
+    if (selStart !== null && selEnd !== null) restored.setSelectionRange?.(selStart, selEnd);
+  }
 }
 
 setRenderer(render);
@@ -101,6 +112,15 @@ function attachEvents() {
   document.getElementById('btn-add-server')?.addEventListener('click', () => {
     state.view = 'mcp';
     render();
+  });
+
+  // "Set up a model" shortcuts: the controls live in the LLM tab's sidebar
+  document.querySelectorAll('[data-goto-llm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.view = 'llm';
+      render();
+      document.querySelector('.side-panel')?.scrollIntoView({ block: 'start' });
+    });
   });
 
   // Sidebar: model events
@@ -218,6 +238,8 @@ function attachModelEvents() {
       await unloadModel();
     }
 
+    await setConfig('preferLocal', false);
+    state.hasCloudKey = true;
     state.cloudMode = true;
     state.modelStatus = 'ready';
     render();
@@ -235,7 +257,8 @@ function attachModelEvents() {
 
   // Switch back to local
   document.getElementById('btn-switch-local')?.addEventListener('click', async () => {
-    await setConfig('cloudApiKey', '');
+    // Remember the choice but keep the key for switching back
+    await setConfig('preferLocal', true);
     state.cloudMode = false;
     state.modelStatus = 'idle';
     render();
@@ -243,6 +266,17 @@ function attachModelEvents() {
     if (state.gpuCaps?.recommendedModel) {
       autoLoadModel(state.gpuCaps.recommendedModel);
     }
+  });
+
+  document.getElementById('btn-remove-key')?.addEventListener('click', async () => {
+    if (!confirm('Remove the saved cloud API key from this browser?')) return;
+    await setConfig('cloudApiKey', '');
+    state.hasCloudKey = false;
+    if (state.cloudMode) {
+      state.cloudMode = false;
+      state.modelStatus = 'idle';
+    }
+    render();
   });
 
   // Model select change
@@ -293,18 +327,21 @@ async function init() {
       await saveServer(s);
     }
     if (serverAvailable) {
-      for (const s of DEFAULT_SERVERS) {
-        fetch('/api/catalog/connect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ serverUrl: s.url }),
-        }).catch(() => {});
-      }
+      const connects = DEFAULT_SERVERS.map(s => fetch('/api/catalog/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serverUrl: s.url }),
+      }));
+      Promise.allSettled(connects).then(async () => {
+        await refreshToolServerCache();
+        reloadSchemas();
+      });
     }
   }
 
   const savedCloudKey = await getConfig('cloudApiKey');
-  if (savedCloudKey) {
+  state.hasCloudKey = !!savedCloudKey;
+  if (savedCloudKey && !await getConfig('preferLocal')) {
     state.cloudMode = true;
     state.cloudProvider = (await getConfig('cloudProvider') as string) || 'groq';
     state.modelStatus = 'ready';
@@ -316,7 +353,7 @@ async function init() {
   render();
 
   const savedModelId = await getConfig('selectedModel') as string | null;
-  if (savedModelId && state.gpuCaps.supported && !savedCloudKey) {
+  if (savedModelId && state.gpuCaps.supported && !state.cloudMode) {
     autoLoadModel(savedModelId);
   }
 }

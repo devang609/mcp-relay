@@ -511,7 +511,7 @@ export function renderForma(): string {
               <input id="forma-prompt" class="input-field" type="text" placeholder="Describe a 3D model... e.g. a gear with 20 teeth" value="${escapeHtml(state.formaPrompt)}" ${state.formaGenerating ? 'disabled' : ''} style="flex:1;" />
               <button class="btn btn-primary btn-sm" id="forma-generate-btn" ${state.formaGenerating || (!isModelLoaded() && !state.cloudMode) ? 'disabled' : ''}>${state.formaGenerating ? 'Generating...' : 'Generate'}</button>
             </div>
-            ${!isModelLoaded() && !state.cloudMode ? '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Load a model or configure a cloud API key to use AI generation</div>' : ''}
+            ${!isModelLoaded() && !state.cloudMode ? '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">AI generation needs a model or a cloud API key. <button class="btn btn-sm" data-goto-llm>Set up on LLM tab</button></div>' : ''}
           </div>
           <div class="card" style="flex:1; display:flex; flex-direction:column;">
             <div class="card-header">
