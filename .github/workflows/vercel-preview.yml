@@ -32,7 +32,7 @@ jobs:
         if: github.event_name == 'pull_request'
         id: preview
         run: |
-          URL=$(vercel deploy --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | grep -oE 'https://[^ ]+\.vercel\.app')
+          URL=$(vercel deploy --token=${{ secrets.VERCEL_TOKEN }} 2>&1 | grep -oE 'https://[^ ]+\.vercel\.app' | head -n 1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Preview: $URL"
 
