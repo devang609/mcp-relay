@@ -1,188 +1,141 @@
-import type { FastifyInstance } from 'fastify';
-import { getDb } from './db.js';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { randomUUID } from 'crypto';
+import { enabledTools, openSession, requireSession, type Job } from './sessions.js';
 
-const TIMEOUT_MS = 30_000;
-const POLL_INTERVAL_MS = 800;
-const JOB_EXPIRY_MS = 60_000;
+const CALL_TIMEOUT_MS = 30_000;
+const POLL_WAIT_MS = 25_000;
+const MAX_SERVERS = 30;
+const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-// Tracks which server URLs are enabled per relay session (set by the browser)
-const sessionServers = new Map<string, string[]>();
-
-const DEFAULT_SESSION = 'mcprelay';
+// Browser-based MCP clients may call from any origin: the bearer key is what protects a session
+function allowAnyOrigin(reply: FastifyReply) {
+  reply.header('Access-Control-Allow-Origin', '*');
+  reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id');
+  reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+}
 
 export function registerRelayRoutes(app: FastifyInstance) {
-  // Browser registers its enabled servers for a relay session
-  app.post('/relay/register/:sessionId', async (request, reply) => {
-    const { sessionId } = request.params as { sessionId: string };
-    const { serverUrls } = request.body as { serverUrls: string[] };
-    sessionServers.set(sessionId, serverUrls);
+  // The tab opens its session and keeps the enabled server list current
+  app.post('/api/session', async (request, reply) => {
+    const { serverUrls } = (request.body ?? {}) as { serverUrls?: unknown };
+    if (!Array.isArray(serverUrls) || serverUrls.length > MAX_SERVERS || !serverUrls.every(u => typeof u === 'string')) {
+      return reply.status(400).send({ error: `serverUrls must be a list of up to ${MAX_SERVERS} URLs` });
+    }
+    const outcome = openSession(request, serverUrls);
+    if (outcome === 'bad-key') return reply.status(401).send({ error: 'Malformed key' });
+    if (outcome === 'full') return reply.status(503).send({ error: 'Too many open sessions' });
     return reply.send({ ok: true });
   });
 
-  // MCP endpoint — agent sends tool calls here
-  // Accepts /relay/mcp (defaults to 'mcprelay') or /relay/mcp/:sessionId
-  const mcpHandler = async (request: any, reply: any) => {
-    const sessionId = (request.params as any).sessionId || DEFAULT_SESSION;
-    const body = request.body as {
-      jsonrpc: string;
-      id: number | string;
-      method: string;
-      params?: unknown;
-    };
+  app.options('/relay/mcp', async (_request, reply) => {
+    allowAnyOrigin(reply);
+    return reply.status(204).send();
+  });
+
+  // No server-initiated stream, which the MCP spec signals with 405
+  app.get('/relay/mcp', async (_request, reply) => {
+    allowAnyOrigin(reply);
+    return reply.status(405).header('Allow', 'POST').send({ error: 'Use POST' });
+  });
+
+  // MCP endpoint: agents send requests here with the tab's key
+  app.post('/relay/mcp', async (request: FastifyRequest, reply) => {
+    allowAnyOrigin(reply);
+    const session = requireSession(request, reply);
+    if (!session) return reply;
+
+    const body = (request.body ?? {}) as { id?: number | string; method?: string; params?: any };
+    const answer = (payload: Record<string, unknown>) => reply.send({ jsonrpc: '2.0', id: body.id, ...payload });
+
+    if (typeof body.method !== 'string') {
+      return reply.status(400).send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
+    }
+    if (body.id === undefined) return reply.status(202).send();
 
     if (body.method === 'initialize') {
-      return reply.send({
-        jsonrpc: '2.0',
-        id: body.id,
+      const requested = body.params?.protocolVersion;
+      return answer({
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion: PROTOCOL_VERSIONS.includes(requested) ? requested : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'mcprelay', version: '0.1.0' },
         },
       });
     }
 
+    if (body.method === 'ping') return answer({ result: {} });
+
     if (body.method === 'tools/list') {
-      const db = getDb();
-      const enabledUrls = sessionServers.get(sessionId);
-      const query = enabledUrls && enabledUrls.length > 0
-        ? `SELECT tools_json FROM catalogs WHERE server_url IN (${enabledUrls.map(() => '?').join(',')})`
-        : 'SELECT tools_json FROM catalogs';
-      const rows = (enabledUrls && enabledUrls.length > 0
-        ? db.prepare(query).all(...enabledUrls)
-        : db.prepare(query).all()) as Array<{ tools_json: string }>;
-      const allTools = rows.flatMap(r => {
-        const tools = JSON.parse(r.tools_json) as Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
-        return tools.map(t => ({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.inputSchema,
-        }));
-      });
-      return reply.send({
-        jsonrpc: '2.0',
-        id: body.id,
-        result: { tools: allTools },
-      });
+      const tools = enabledTools(session).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+      return answer({ result: { tools } });
     }
 
     if (body.method === 'tools/call') {
-      const db = getDb();
-      const jobId = randomUUID();
-      const now = Date.now();
-
-      db.prepare(
-        `INSERT INTO relay_jobs (id, session_id, method, params_json, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'pending', ?, ?)`
-      ).run(jobId, sessionId, body.method, JSON.stringify(body.params), now, now);
-
-      const deadline = now + TIMEOUT_MS;
-      while (Date.now() < deadline) {
-        const job = db.prepare(
-          'SELECT status, result_json, error FROM relay_jobs WHERE id = ?'
-        ).get(jobId) as { status: string; result_json: string | null; error: string | null } | undefined;
-
-        if (job?.status === 'done') {
-          return reply.send({
-            jsonrpc: '2.0',
-            id: body.id,
-            result: JSON.parse(job.result_json!),
-          });
-        }
-
-        if (job?.status === 'error') {
-          return reply.send({
-            jsonrpc: '2.0',
-            id: body.id,
-            error: { code: -32000, message: job.error || 'Execution failed' },
-          });
-        }
-
-        await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+      const name = body.params?.name;
+      if (!enabledTools(session).some(t => t.name === name)) {
+        return answer({ error: { code: -32602, message: `Unknown tool: ${name}` } });
       }
+      const outcome = await new Promise<{ result?: unknown; error?: string }>(resolve => {
+        const job: Job = {
+          id: randomUUID(),
+          method: body.method!,
+          params: body.params,
+          finish: value => {
+            clearTimeout(timer);
+            session.claimed.delete(job.id);
+            session.pending = session.pending.filter(j => j !== job);
+            resolve(value);
+          },
+        };
+        const timer = setTimeout(
+          () => job.finish({ error: 'No response from the MCPRelay tab. Check that it is still open.' }),
+          CALL_TIMEOUT_MS,
+        );
+        session.pending.push(job);
+        session.waiters.shift()?.();
+      });
+      return outcome.error === undefined
+        ? answer({ result: outcome.result ?? null })
+        : answer({ error: { code: -32000, message: outcome.error } });
+    }
 
-      db.prepare('DELETE FROM relay_jobs WHERE id = ?').run(jobId);
-      return reply.send({
-        jsonrpc: '2.0',
-        id: body.id,
-        error: {
-          code: -32000,
-          message: 'Session gone — the browser tab may be closed. Open the MCPRelay tab to resume.',
-        },
+    return answer({ error: { code: -32601, message: `Unknown method: ${body.method}` } });
+  });
+
+  // The tab long-polls for work, so it doesn't depend on timers a background tab throttles
+  app.get('/relay/poll', async (request, reply) => {
+    const session = requireSession(request, reply);
+    if (!session) return reply;
+    session.lastSeen = Date.now();
+
+    let closed = false;
+    if (session.pending.length === 0) {
+      await new Promise<void>(resolve => {
+        const wake = () => {
+          clearTimeout(timer);
+          session.waiters = session.waiters.filter(w => w !== wake);
+          resolve();
+        };
+        const timer = setTimeout(wake, POLL_WAIT_MS);
+        reply.raw.once('close', () => { closed = true; wake(); });
+        session.waiters.push(wake);
       });
     }
+    session.lastSeen = Date.now();
 
-    // Notifications (no id) are fire-and-forget — accept silently
-    if (body.method.startsWith('notifications/') || body.id === undefined) {
-      return reply.status(204).send();
-    }
-
-    return reply.status(400).send({
-      jsonrpc: '2.0',
-      id: body.id,
-      error: { code: -32601, message: `Unknown method: ${body.method}` },
-    });
-  };
-  app.post('/relay/mcp', mcpHandler);
-  app.post('/relay/mcp/:sessionId', mcpHandler);
-
-  // Browser tab polls for pending jobs
-  app.get('/relay/poll/:sessionId', async (request, reply) => {
-    const { sessionId } = request.params as { sessionId: string };
-    const db = getDb();
-
-    const job = db.prepare(
-      `SELECT id, method, params_json FROM relay_jobs
-       WHERE session_id = ? AND status = 'pending'
-       ORDER BY created_at ASC LIMIT 1`
-    ).get(sessionId) as { id: string; method: string; params_json: string } | undefined;
-
-    if (!job) {
-      return reply.send({ job: null });
-    }
-
-    db.prepare(
-      "UPDATE relay_jobs SET status = 'claimed', updated_at = ? WHERE id = ?"
-    ).run(Date.now(), job.id);
-
-    return reply.send({
-      job: {
-        id: job.id,
-        method: job.method,
-        params: JSON.parse(job.params_json),
-      },
-    });
+    // Don't hand a job to a connection that has gone away
+    const job = closed ? undefined : session.pending.shift();
+    if (!job) return reply.send({ job: null });
+    session.claimed.set(job.id, job);
+    return reply.send({ job: { id: job.id, method: job.method, params: job.params } });
   });
 
-  // Browser tab posts results
   app.post('/relay/result/:jobId', async (request, reply) => {
+    const session = requireSession(request, reply);
+    if (!session) return reply;
     const { jobId } = request.params as { jobId: string };
-    const { result, error } = request.body as { result?: unknown; error?: string };
-    const db = getDb();
-
-    if (error) {
-      db.prepare(
-        "UPDATE relay_jobs SET status = 'error', error = ?, updated_at = ? WHERE id = ?"
-      ).run(error, Date.now(), jobId);
-    } else {
-      db.prepare(
-        "UPDATE relay_jobs SET status = 'done', result_json = ?, updated_at = ? WHERE id = ?"
-      ).run(JSON.stringify(result), Date.now(), jobId);
-    }
-
+    const { result, error } = (request.body ?? {}) as { result?: unknown; error?: string };
+    session.claimed.get(jobId)?.finish(error ? { error } : { result });
     return reply.send({ ok: true });
   });
-
-  // Cleanup expired jobs periodically
-  setInterval(() => {
-    try {
-      const db = getDb();
-      db.prepare(
-        'DELETE FROM relay_jobs WHERE created_at < ?'
-      ).run(Date.now() - JOB_EXPIRY_MS);
-    } catch {
-      // db may not be ready yet
-    }
-  }, JOB_EXPIRY_MS);
 }

@@ -29,9 +29,11 @@ Open http://localhost:5173. Either:
 
 The free tool pack (DeepWiki, Context7) is pre-wired. Add your own MCP servers on the Servers tab.
 
-### Network access
+### Relay access
 
-The server listens on `127.0.0.1` only and rejects requests from other websites. To serve it elsewhere, set `HOST` and `ALLOWED_ORIGINS` (comma-separated, e.g. `https://relay.example.com`). The relay has no authentication, so anyone who can reach an exposed server can use it. MCP servers on private or local addresses are blocked.
+Each browser tab generates its own key. Point an agent at `/relay/mcp` and send the key as `Authorization: Bearer <key>`; both are in the Relay Bridge card. A key reaches only that tab's servers and stops working about 2 minutes after the tab closes. Sessions are held in memory, so run a single server process.
+
+A local run listens on `127.0.0.1`. When `PORT` is set, as hosting platforms do, it listens on `0.0.0.0`; `HOST` overrides either. Anyone who can reach a hosted server can open their own session and use it to call public MCP servers. MCP servers on private or local addresses are blocked.
 
 ## Architecture
 

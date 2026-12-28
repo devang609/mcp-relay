@@ -4,8 +4,9 @@ import { detectWebGPU, checkBrowserCompat } from './model/webgpu-detect.js';
 import { loadModel, unloadModel, isModelLoaded } from './model/webllm-engine.js';
 import { CLOUD_PROVIDERS } from './model/cloud-provider.js';
 import { getConfig, setConfig, getServers, saveServer, exportConfig, importConfig } from './store/index.js';
-import { probeServer, serverAvailable, refreshToolServerCache, startRelayPolling, registerRelayServers } from './poller.js';
-import { renderModelCard, renderStatsCard, renderServersCard, renderRelayCard } from './sidebar.js';
+import { probeServer, startRelayPolling } from './poller.js';
+import { renderModelCard, renderStatsCard, renderServersCard, renderRelayCard, getRelayBaseUrl } from './sidebar.js';
+import { relayKey } from './session.js';
 import { renderLLM, attachLLMEvents } from './tabs/llm.js';
 import { renderMCP, attachMCPEvents, reloadSchemas } from './tabs/mcp.js';
 import { renderSandbox, attachSandboxEvents } from './tabs/sandbox.js';
@@ -126,15 +127,23 @@ function attachEvents() {
   // Sidebar: model events
   attachModelEvents();
 
-  // Copy relay URL
-  document.getElementById('relay-url')?.addEventListener('click', async () => {
-    const text = document.getElementById('relay-url')?.textContent?.trim();
-    if (text) {
-      await navigator.clipboard.writeText(text);
-      const status = document.getElementById('relay-copy-status');
-      if (status) { status.style.display = 'block'; status.textContent = 'Copied!'; }
-      setTimeout(() => { if (status) status.style.display = 'none'; }, 2000);
+  // Copy relay URL and key
+  const copyRelayValue = async (value: string, label: string) => {
+    const status = document.getElementById('relay-copy-status');
+    try {
+      await navigator.clipboard.writeText(value);
+      if (status) status.textContent = `${label} copied`;
+    } catch {
+      if (status) status.textContent = 'Copy failed: clipboard access was refused';
     }
+    if (status) status.style.display = 'block';
+    setTimeout(() => { if (status) status.style.display = 'none'; }, 2000);
+  };
+  document.getElementById('btn-copy-relay-url')?.addEventListener('click', () => {
+    copyRelayValue(`${getRelayBaseUrl()}/relay/mcp`, 'URL');
+  });
+  document.getElementById('btn-copy-relay-key')?.addEventListener('click', () => {
+    copyRelayValue(relayKey(), 'Key');
   });
 
   // Export/import config
@@ -159,7 +168,7 @@ function attachEvents() {
       const text = await file.text();
       await importConfig(text);
       state.servers = await getServers();
-      render();
+      location.reload(); // reconnects the imported servers
     };
     input.click();
   });
@@ -326,17 +335,6 @@ async function init() {
       state.servers.push(s);
       await saveServer(s);
     }
-    if (serverAvailable) {
-      const connects = DEFAULT_SERVERS.map(s => fetch('/api/catalog/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serverUrl: s.url }),
-      }));
-      Promise.allSettled(connects).then(async () => {
-        await refreshToolServerCache();
-        reloadSchemas();
-      });
-    }
   }
 
   const savedCloudKey = await getConfig('cloudApiKey');
@@ -347,10 +345,10 @@ async function init() {
     state.modelStatus = 'ready';
   }
 
-  await refreshToolServerCache();
-  startRelayPolling();
-
   render();
+
+  // Opens this tab's session, connects its servers and then waits for relay jobs
+  startRelayPolling(reloadSchemas);
 
   const savedModelId = await getConfig('selectedModel') as string | null;
   if (savedModelId && state.gpuCaps.supported && !state.cloudMode) {

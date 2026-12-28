@@ -90,12 +90,6 @@ async function initDb() {
   wrapped.pragma('journal_mode = WAL');
   wrapped.pragma('foreign_keys = ON');
   wrapped.exec(`
-    CREATE TABLE IF NOT EXISTS catalogs (
-      server_url TEXT PRIMARY KEY,
-      tools_json TEXT NOT NULL,
-      fetched_at INTEGER NOT NULL
-    );
-
     CREATE TABLE IF NOT EXISTS counters (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       session_hash TEXT,
@@ -108,21 +102,6 @@ async function initDb() {
       execution_location TEXT DEFAULT 'browser',
       created_at INTEGER NOT NULL
     );
-
-    CREATE TABLE IF NOT EXISTS relay_jobs (
-      id TEXT PRIMARY KEY,
-      session_id TEXT NOT NULL,
-      method TEXT NOT NULL,
-      params_json TEXT,
-      result_json TEXT,
-      error TEXT,
-      status TEXT DEFAULT 'pending',
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_relay_session_status
-      ON relay_jobs(session_id, status);
   `);
   db = wrapped;
 }

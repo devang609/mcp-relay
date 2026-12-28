@@ -2,6 +2,7 @@ import { generateCompletion, generateCompletionStream, isModelLoaded, resetChat,
 import { cloudCompletion, CLOUD_PROVIDERS, type CloudProvider } from '../model/cloud-provider.js';
 import { getConfig } from '../store/index.js';
 import type { ToolSchema } from '../../shared/types.js';
+import { apiFetch } from '../session.js';
 
 const MAX_TOOL_ROUNDS = 5;
 const TOOL_CALL_TIMEOUT_MS = 30_000;
@@ -316,7 +317,7 @@ function mcpToOpenAITools(tools: ToolSchema[]): ToolDef[] {
 
 async function fetchAllTools(signal?: AbortSignal): Promise<ToolSchema[]> {
   try {
-    const res = await fetch('/api/catalog/all-schemas', { signal });
+    const res = await apiFetch('/api/catalog/all-schemas', { signal });
     if (!res.ok) return [];
     return await res.json() as ToolSchema[];
   } catch {
@@ -357,7 +358,7 @@ async function executeToolCall(
   args: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<string> {
-  const response = await fetch('/api/proxy/tool-call', {
+  const response = await apiFetch('/api/proxy/tool-call', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ serverUrl, apiKey, toolName, args }),

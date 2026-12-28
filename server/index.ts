@@ -4,38 +4,32 @@ import fastifyStatic from '@fastify/static';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ensureDb, closeDb } from './db.js';
-import { buildGuardConfig, isAllowedRequest } from './guard.js';
 import { registerProxyRoutes } from './proxy.js';
 import { registerRelayRoutes } from './relay.js';
 import { registerCounterRoutes } from './counters.js';
-import { fetchToolCatalog, searchCatalog, getFullSchema, getAllTools, getAllSchemas } from './catalog.js';
+import { fetchTools, searchTools } from './catalog.js';
+import { enabledTools, findSession, requireSession } from './sessions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 await ensureDb();
 
-const app = Fastify({ logger: true });
-
-const port = parseInt(process.env.PORT || '3000');
-// Loopback only by default. Setting HOST exposes the unauthenticated relay to that network.
-const host = process.env.HOST || '127.0.0.1';
-const guard = buildGuardConfig(port, process.env.ALLOWED_ORIGINS);
-
-// No CORS headers: the UI is same-origin and desktop agents don't need them.
-app.addHook('onRequest', async (request, reply) => {
-  const route = request.routeOptions.url || '';
-  if (!route.startsWith('/api/') && !route.startsWith('/relay/')) return;
-  if (!isAllowedRequest(request.headers, guard)) {
-    return reply.status(403).send({ error: 'Forbidden origin or host' });
-  }
-});
+// Behind a hosting proxy (which sets PORT) rate limits must see the visitor, not the proxy
+const app = Fastify({ logger: true, trustProxy: !!process.env.PORT });
 
 await app.register(rateLimit, {
   max: 1000,
   timeWindow: '1 minute',
 });
 
-// API routes
+// Everything under /api/ needs a tab key, except health and opening a session
+app.addHook('preHandler', async (request, reply) => {
+  const route = request.routeOptions.url || '';
+  if (!route.startsWith('/api/') || route === '/api/health' || route === '/api/session') return;
+  if (!requireSession(request, reply)) return reply;
+});
+
+// API routes (after the hook so it applies to them)
 registerProxyRoutes(app);
 registerRelayRoutes(app);
 registerCounterRoutes(app);
@@ -43,10 +37,12 @@ registerCounterRoutes(app);
 // Catalog routes
 app.post('/api/catalog/connect', async (request, reply) => {
   const { serverUrl, apiKey } = request.body as { serverUrl: string; apiKey?: string };
+  const session = findSession(request)!;
 
   try {
-    const tools = await fetchToolCatalog(serverUrl, apiKey);
+    const tools = await fetchTools(serverUrl, apiKey);
     const tokenWeight = JSON.stringify(tools.map(t => t.inputSchema)).length;
+    session.catalogs.set(serverUrl, tools);
 
     return reply.send({
       toolCount: tools.length,
@@ -60,25 +56,21 @@ app.post('/api/catalog/connect', async (request, reply) => {
 });
 
 app.get('/api/catalog/search', async (request, reply) => {
-  const { q } = request.query as { q: string };
-  const results = searchCatalog(q);
-  return reply.send(results);
+  const { q } = request.query as { q?: string };
+  return reply.send(searchTools(enabledTools(findSession(request)!), q || '*'));
 });
 
-app.get('/api/catalog/all', async (_request, reply) => {
-  const results = getAllTools();
-  return reply.send(results);
+app.get('/api/catalog/all', async (request, reply) => {
+  return reply.send(enabledTools(findSession(request)!).map(({ name, description, serverUrl }) => ({ name, description, serverUrl })));
 });
 
-app.get('/api/catalog/all-schemas', async (_request, reply) => {
-  const schemas = getAllSchemas();
-  return reply.send(schemas);
+app.get('/api/catalog/all-schemas', async (request, reply) => {
+  return reply.send(enabledTools(findSession(request)!));
 });
 
 app.get('/api/catalog/schema/:toolName', async (request, reply) => {
   const { toolName } = request.params as { toolName: string };
-  const schemas = getAllSchemas();
-  const schema = schemas.find(s => s.name === toolName);
+  const schema = enabledTools(findSession(request)!).find(s => s.name === toolName);
   if (!schema) return reply.status(404).send({ error: 'Tool not found' });
   return reply.send(schema);
 });
@@ -103,22 +95,9 @@ try {
   // Client build may not exist yet during development
 }
 
-const DEFAULT_SERVERS = [
-  'https://mcp.context7.com/mcp',
-  'https://mcp.deepwiki.com/mcp',
-];
-
-const existing = getAllSchemas();
-if (existing.length === 0) {
-  console.log('No tools cached — connecting default MCP servers...');
-  for (const url of DEFAULT_SERVERS) {
-    fetchToolCatalog(url).then(tools => {
-      console.log(`  ${url}: ${tools.length} tools`);
-    }).catch(err => {
-      console.log(`  ${url}: failed (${err instanceof Error ? err.message : err})`);
-    });
-  }
-}
+const port = parseInt(process.env.PORT || '3000');
+// Hosts that set PORT need all interfaces; a local run stays on loopback
+const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 
 try {
   await app.listen({ port, host });

@@ -1,7 +1,8 @@
 import { state, escapeHtml, formatNumber, formatVRAM } from './state.js';
 import { isModelLoaded, getCurrentModelId } from './model/webllm-engine.js';
 import { CLOUD_PROVIDERS } from './model/cloud-provider.js';
-import { toolServerCache } from './poller.js';
+import { toolServerCache, serverAvailable } from './poller.js';
+import { relayKey } from './session.js';
 
 export function renderGPUInfo(): string {
   const caps = state.gpuCaps;
@@ -233,7 +234,8 @@ export function renderStatsCard(): string {
 export function renderServersCard(): string {
   const serverList = state.servers.filter(s => s.enabled).map(s => {
     const count = toolServerCache.get(s.url)?.size ?? 0;
-    const status = count ? `${count} tool${count === 1 ? '' : 's'}` : 'no tools';
+    const status = !serverAvailable ? 'needs backend'
+      : count ? `${count} tool${count === 1 ? '' : 's'}` : 'no tools';
     return `
     <div class="server-item" title="${escapeHtml(s.url)}">
       <div class="server-info">
@@ -258,29 +260,46 @@ export function renderServersCard(): string {
   `;
 }
 
-function getRelayBaseUrl(): string {
+export function getRelayBaseUrl(): string {
   const loc = window.location;
   if (loc.port === '5173') return `${loc.protocol}//${loc.hostname}:3000`;
   return loc.origin;
 }
 
 export function renderRelayCard(): string {
-  const base = getRelayBaseUrl();
-  const relayUrl = `${base}/relay/mcp`;
+  if (!serverAvailable) {
+    return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Relay Bridge</span>
+      </div>
+      <div style="font-size:12px; color:var(--text-secondary);">
+        Not available here: this deployment serves only the app, with no backend to relay tool calls.
+      </div>
+    </div>
+  `;
+  }
+
+  const relayUrl = `${getRelayBaseUrl()}/relay/mcp`;
+  const key = relayKey();
+  const boxStyle = 'margin-top:8px; padding:8px; background:var(--code-bg); border-radius:var(--radius); font-family:\'JetBrains Mono\',monospace; font-size:11px; word-break:break-all; color:var(--accent-blue);';
   return `
     <div class="card">
       <div class="card-header">
         <span class="card-title">Relay Bridge</span>
       </div>
       <div style="font-size:12px; color:var(--text-secondary);">
-        Share this URL with Claude Desktop, Cursor, or Codex:
+        Point Claude Desktop, Cursor, or Codex at this URL, sending the key as a Bearer token.
       </div>
-      <div id="relay-url" style="margin-top:8px; padding:8px; background:var(--code-bg); border-radius:var(--radius); font-family:'JetBrains Mono',monospace; font-size:11px; word-break:break-all; color:var(--accent-blue); cursor:pointer;" title="Click to copy">
-        ${escapeHtml(relayUrl)}
+      <div style="${boxStyle}">${escapeHtml(relayUrl)}</div>
+      <div style="${boxStyle}">${key.slice(0, 9)}…${key.slice(-4)}</div>
+      <div style="display:flex; gap:6px; margin-top:8px;">
+        <button class="btn btn-sm" id="btn-copy-relay-url">Copy URL</button>
+        <button class="btn btn-sm" id="btn-copy-relay-key">Copy key</button>
       </div>
       <div id="relay-copy-status" style="margin-top:4px; font-size:11px; color:var(--success); display:none;"></div>
       <div style="margin-top:6px; font-size:11px; color:var(--text-muted);">
-        ⚠ This tab must stay open. Tool calls execute here.
+        ⚠ Keep this tab open: tool calls run here. The key stops working about 2 minutes after you close it. Anyone with the key can use your connected tools.
       </div>
     </div>
   `;
