@@ -196,8 +196,8 @@ export function attachMCPEvents() {
       if (keyInput) keyInput.value = '';
       if (nameInput) nameInput.value = '';
 
+      await registerRelayServers();
       await refreshToolServerCache();
-      registerRelayServers();
       await loadSchemas();
       showConnectStatus(`Connected! Found ${data.toolCount} tools`);
       setTimeout(() => renderApp(), 1500);
@@ -216,7 +216,9 @@ export function attachMCPEvents() {
       if (server) {
         server.enabled = !server.enabled;
         await saveServer(server);
-        registerRelayServers();
+        await registerRelayServers();
+        await refreshToolServerCache();
+        await loadSchemas();
         renderApp();
       }
     });
@@ -239,7 +241,7 @@ export function attachMCPEvents() {
       const url = (el as HTMLElement).dataset.removeServer!;
       state.servers = state.servers.filter(s => s.url !== url);
       await removeServer(url);
-      registerRelayServers();
+      await registerRelayServers();
       await loadSchemas();
       renderApp();
     });

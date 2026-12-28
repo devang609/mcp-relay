@@ -1,7 +1,8 @@
 import { state } from './state.js';
+import { apiFetch } from './session.js';
 
-let relaySessionId: string | null = null;
-let relayInterval: ReturnType<typeof setInterval> | null = null;
+let relayStarted = false;
+let onSynced: () => void = () => {};
 export const toolServerCache = new Map<string, Set<string>>();
 
 /** Whether the backend API server is reachable (false on static deploys) */
@@ -12,15 +13,10 @@ let serverProbed = false;
 export async function probeServer(): Promise<boolean> {
   if (serverProbed) return serverAvailable;
   serverProbed = true;
-  // Static deployments (Embarko, Vercel) have no backend — skip the probe
-  const host = window.location.hostname;
-  if (host.endsWith('.embarko.app') || host.endsWith('.vercel.app') || host.endsWith('.netlify.app')) {
-    serverAvailable = false;
-    return false;
-  }
   try {
-    const res = await fetch('/api/catalog/all-schemas', { method: 'HEAD' });
-    serverAvailable = res.ok;
+    // Static hosting answers this with a 404 or the app's own HTML
+    const res = await fetch('/api/health');
+    serverAvailable = res.ok && (await res.json()).status === 'ok';
   } catch {
     serverAvailable = false;
   }
@@ -30,7 +26,7 @@ export async function probeServer(): Promise<boolean> {
 export async function refreshToolServerCache() {
   if (!serverAvailable) return;
   try {
-    const res = await fetch('/api/catalog/all-schemas');
+    const res = await apiFetch('/api/catalog/all-schemas');
     if (!res.ok) return;
     const tools = await res.json() as Array<{ name: string; serverUrl: string }>;
     toolServerCache.clear();
@@ -43,15 +39,27 @@ export async function refreshToolServerCache() {
 }
 
 export async function registerRelayServers() {
-  if (!relaySessionId || !serverAvailable) return;
+  if (!serverAvailable) return;
   const serverUrls = state.servers.filter(s => s.enabled).map(s => s.url);
   try {
-    await fetch(`/relay/register/${relaySessionId}`, {
+    await apiFetch('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ serverUrls }),
     });
   } catch {}
+}
+
+/** Opens the session and reconnects every server: needed on load and after the server forgets us */
+async function syncSession() {
+  await registerRelayServers();
+  await Promise.allSettled(state.servers.map(s => apiFetch('/api/catalog/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ serverUrl: s.url, apiKey: s.apiKey || undefined }),
+  })));
+  await refreshToolServerCache();
+  onSynced();
 }
 
 export function findServerForTool(toolName: string): string {
@@ -73,63 +81,78 @@ export function findApiKeyForTool(toolName: string): string | undefined {
 }
 
 function updateRelayStats() {
-  const statsEl = document.querySelector('.relay-call-count');
-  if (statsEl) statsEl.textContent = String(state.relayToolCalls);
   const sideEl = document.querySelector('.stat-value.relay');
   if (sideEl) sideEl.textContent = String(state.relayToolCalls);
 }
 
-export function startRelayPolling() {
-  relaySessionId = 'mcprelay';
-  if (!serverAvailable) return;
-  registerRelayServers();
+interface RelayJob {
+  id: string;
+  method: string;
+  params: { name: string; arguments?: Record<string, unknown> };
+}
 
-  relayInterval = setInterval(async () => {
-    if (!relaySessionId) return;
+async function runJob(job: RelayJob) {
+  const { name: toolName, arguments: args } = job.params;
+  let outcome: { result?: unknown; error?: string };
+  try {
+    const res = await apiFetch('/api/proxy/tool-call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        serverUrl: findServerForTool(toolName),
+        apiKey: findApiKeyForTool(toolName),
+        toolName,
+        args: args || {},
+      }),
+    });
+    const data = await res.json() as { result?: unknown; error?: string | { message?: string } };
+    if (data.error) {
+      const message = typeof data.error === 'string' ? data.error : data.error.message;
+      outcome = { error: message || 'Tool call failed' };
+    } else {
+      outcome = { result: data.result };
+    }
+  } catch (err) {
+    outcome = { error: err instanceof Error ? err.message : String(err) };
+  }
 
+  await apiFetch(`/relay/result/${job.id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(outcome),
+  }).catch(() => {});
+  state.relayToolCalls++;
+  updateRelayStats();
+}
+
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function pollLoop() {
+  await syncSession();
+  while (true) {
     try {
-      const response = await fetch(`/relay/poll/${relaySessionId}`);
-      if (!response.ok) return;
-      const data = await response.json() as { job: { id: string; method: string; params: { name: string; arguments?: Record<string, unknown> } } | null };
-
-      if (data.job) {
-        const { name: toolName, arguments: args } = data.job.params;
-        try {
-          const proxyRes = await fetch('/api/proxy/tool-call', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              serverUrl: findServerForTool(toolName),
-              apiKey: findApiKeyForTool(toolName),
-              toolName,
-              args: args || {},
-            }),
-          });
-          const proxyData = await proxyRes.json() as { result?: unknown; error?: { message: string } };
-
-          if (proxyData.error) {
-            await fetch(`/relay/result/${data.job.id}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ error: proxyData.error.message }),
-            });
-          } else {
-            await fetch(`/relay/result/${data.job.id}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ result: proxyData.result }),
-            });
-          }
-          state.totalToolCalls++;
-          updateRelayStats();
-        } catch (err) {
-          await fetch(`/relay/result/${data.job.id}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
-          });
-        }
+      const response = await apiFetch('/relay/poll');
+      if (response.status === 401) {
+        await pause(2000);
+        await syncSession();
+        continue;
       }
-    } catch {}
-  }, 800);
+      if (!response.ok) {
+        await pause(3000);
+        continue;
+      }
+      const data = await response.json() as { job: RelayJob | null };
+      // Not awaited, so a slow tool doesn't hold up the next job
+      if (data.job) runJob(data.job);
+    } catch {
+      await pause(3000);
+    }
+  }
+}
+
+export function startRelayPolling(afterSync: () => void) {
+  onSynced = afterSync;
+  if (!serverAvailable || relayStarted) return;
+  relayStarted = true;
+  pollLoop();
 }
