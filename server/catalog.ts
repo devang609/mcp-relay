@@ -1,4 +1,5 @@
 import { getDb } from './db.js';
+import { safePost } from './safe-fetch.js';
 import type { ToolSchema, ToolCatalogEntry } from '../shared/types.js';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -31,8 +32,7 @@ async function fetchToolsFromServer(serverUrl: string, apiKey?: string): Promise
     headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
-  const response = await fetch(serverUrl, {
-    method: 'POST',
+  const response = await safePost(serverUrl, {
     headers,
     body: JSON.stringify({
       jsonrpc: '2.0',

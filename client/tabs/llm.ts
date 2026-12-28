@@ -76,12 +76,19 @@ function markdownToHtml(raw: string): string {
       continue;
     }
 
+    // Set links aside so later formatting can't write markup into an href
+    const links: string[] = [];
+    escaped = escaped.replace(/\u0000/g, '').replace(/\[([^\]]+)\]\(([^)]+)\)/g, (whole, text, url) => {
+      if (!/^(https?:|mailto:)/i.test(url)) return whole;
+      links.push(`<a href="${url}" target="_blank" rel="noopener" style="color:var(--accent);">${text}</a>`);
+      return `\u0000${links.length - 1}\u0000`;
+    });
+
     // Inline formatting
     escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     escaped = escaped.replace(/\*(.+?)\*/g, '<em>$1</em>');
     escaped = escaped.replace(/`([^`]+)`/g, '<code style="background:var(--bg-tertiary);padding:1px 4px;border-radius:var(--radius);font-size:12px;">$1</code>');
-    // Links: [text](url)
-    escaped = escaped.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent);">$1</a>');
+    escaped = escaped.replace(/\u0000(\d+)\u0000/g, (_, n) => links[Number(n)]);
     // Unordered list items
     if (/^[-*]\s+/.test(escaped)) {
       escaped = escaped.replace(/^[-*]\s+/, '');

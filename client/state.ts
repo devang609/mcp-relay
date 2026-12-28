@@ -30,6 +30,7 @@ export interface AppState {
   isProcessing: boolean;
   cloudMode: boolean;
   cloudProvider: string;
+  hasCloudKey: boolean;
   totalQueries: number;
   totalToolCalls: number;
   totalTokens: number;
@@ -87,6 +88,7 @@ export const state: AppState = {
   isProcessing: false,
   cloudMode: false,
   cloudProvider: 'groq',
+  hasCloudKey: false,
   totalQueries: 0,
   totalToolCalls: 0,
   totalTokens: 0,
@@ -141,10 +143,13 @@ export function setRenderer(fn: () => void) {
   };
 }
 
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+};
+
+/** Safe for both element content and quoted attribute values. */
 export function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+  return String(str ?? '').replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
 }
 
 export function formatNumber(n: number): string {

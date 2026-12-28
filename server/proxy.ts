@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { safePost, assertAllowedUrl, BlockedUrlError } from './safe-fetch.js';
 
 const MAX_INFLIGHT = 20;
 let inflight = 0;
@@ -23,25 +24,6 @@ function releaseSemaphore() {
   if (next) next();
 }
 
-const BLOCKED_PATTERNS = [
-  /^(10\.\d+\.\d+\.\d+)/,
-  /^(172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)/,
-  /^(192\.168\.\d+\.\d+)/,
-  /^(127\.\d+\.\d+\.\d+)/,
-  /^(0\.0\.0\.0)/,
-  /^localhost/i,
-  /^\[::1\]/,
-];
-
-function isBlockedUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return BLOCKED_PATTERNS.some(p => p.test(parsed.hostname));
-  } catch {
-    return true;
-  }
-}
-
 export function registerProxyRoutes(app: FastifyInstance) {
   app.post('/api/proxy/tool-call', async (request, reply) => {
     const { serverUrl, apiKey, toolName, args } = request.body as {
@@ -51,8 +33,10 @@ export function registerProxyRoutes(app: FastifyInstance) {
       args: Record<string, unknown>;
     };
 
-    if (isBlockedUrl(serverUrl)) {
-      return reply.status(400).send({ error: 'Blocked URL: private address ranges not allowed' });
+    try {
+      assertAllowedUrl(serverUrl);
+    } catch (err) {
+      return reply.status(400).send({ error: { message: (err as Error).message } });
     }
 
     await acquireSemaphore();
@@ -70,8 +54,7 @@ export function registerProxyRoutes(app: FastifyInstance) {
 
       let response: Response;
       try {
-        response = await fetch(serverUrl, {
-          method: 'POST',
+        response = await safePost(serverUrl, {
           headers,
           body: JSON.stringify({
             jsonrpc: '2.0',
@@ -88,6 +71,9 @@ export function registerProxyRoutes(app: FastifyInstance) {
         clearTimeout(timeout);
         if (controller.signal.aborted) {
           return reply.status(504).send({ error: { message: `MCP server timed out after 30s` } });
+        }
+        if (err instanceof BlockedUrlError) {
+          return reply.status(400).send({ error: { message: err.message } });
         }
         throw err;
       }

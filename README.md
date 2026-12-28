@@ -29,6 +29,10 @@ Open http://localhost:5173. Either:
 
 The free tool pack (DeepWiki, Context7) is pre-wired. Add your own MCP servers on the Servers tab.
 
+### Network access
+
+The server listens on `127.0.0.1` only and rejects requests from other websites. To serve it elsewhere, set `HOST` and `ALLOWED_ORIGINS` (comma-separated, e.g. `https://relay.example.com`). The relay has no authentication, so anyone who can reach an exposed server can use it. MCP servers on private or local addresses are blocked.
+
 ## Architecture
 
 ```

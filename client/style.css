@@ -9,7 +9,7 @@
   --border-focus: rgba(255, 255, 255, 0.2);
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
-  --text-muted: #52525b;
+  --text-muted: #85858e;
   --accent: #e4e4e7;
   --accent-hover: #fff;
   --accent-dim: rgba(255, 255, 255, 0.05);
@@ -570,6 +570,12 @@ code, pre, .mono {
   background: var(--text-primary);
   border-color: transparent;
   color: var(--bg-primary);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .btn-sm {

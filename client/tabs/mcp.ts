@@ -38,7 +38,7 @@ function renderSchemaFields(schema: ToolSchema): string {
 
   return Object.entries(props).map(([key, prop]) => `
     <div class="input-group" style="margin-bottom:8px;">
-      <label class="input-label">${escapeHtml(key)} ${required.has(key) ? '<span style="color:var(--error);">*</span>' : ''} <span style="color:var(--text-muted); font-weight:normal;">(${prop.type || 'string'})</span></label>
+      <label class="input-label">${escapeHtml(key)} ${required.has(key) ? '<span style="color:var(--error);">*</span>' : ''} <span style="color:var(--text-muted); font-weight:normal;">(${escapeHtml(prop.type || 'string')})</span></label>
       ${prop.description ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">${escapeHtml(prop.description)}</div>` : ''}
       <input class="input-field tool-param-input" data-param="${escapeHtml(key)}" placeholder="${escapeHtml(prop.type || 'string')}" style="font-size:12px;" />
     </div>
@@ -79,8 +79,8 @@ export function renderMCP(): string {
                 <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(s.url)}</div>
               </div>
               <div style="display:flex; gap:8px; align-items:center;">
-                <div class="toggle ${s.enabled ? 'active' : ''}" data-toggle-server="${s.url}" role="switch" aria-checked="${s.enabled}" aria-label="${s.enabled ? 'Disable' : 'Enable'} ${escapeHtml(s.name)}" tabindex="0"></div>
-                <button class="btn btn-sm" data-remove-server="${s.url}" style="color:var(--error);">Remove</button>
+                <div class="toggle ${s.enabled ? 'active' : ''}" id="toggle-${escapeHtml(s.url)}" data-toggle-server="${escapeHtml(s.url)}" role="switch" aria-checked="${s.enabled}" aria-label="${s.enabled ? 'Disable' : 'Enable'} ${escapeHtml(s.name)}" tabindex="0"></div>
+                <button class="btn btn-sm" data-remove-server="${escapeHtml(s.url)}" style="color:var(--error);">Remove</button>
               </div>
             </div>
           </div>
@@ -218,6 +218,17 @@ export function attachMCPEvents() {
         await saveServer(server);
         registerRelayServers();
         renderApp();
+      }
+    });
+  });
+
+  // Switches are divs, so give them the keyboard behaviour of a button
+  document.querySelectorAll('[data-toggle-server]').forEach(el => {
+    el.addEventListener('keydown', (e) => {
+      const { key } = e as KeyboardEvent;
+      if (key === 'Enter' || key === ' ') {
+        e.preventDefault();
+        (el as HTMLElement).click();
       }
     });
   });
